@@ -1,0 +1,860 @@
+const state = {
+  user: null,
+  csrfToken: "",
+  page: "home",
+  authMode: "login",
+  adminTab: "overview",
+  manageResource: "operators",
+  routes: [],
+  buses: [],
+  fares: [],
+  stops: [],
+  connection: false,
+};
+
+const resourceConfig = {
+  operators: {
+    label: "Operators",
+    singular: "operator",
+    columns: ["operator_name", "license_no", "contact_phone", "status", "bus_count"],
+    fields: [
+      { key: "operator_name", label: "Operator name", required: true },
+      { key: "license_no", label: "License number", required: true },
+      { key: "contact_phone", label: "Contact phone", type: "tel" },
+      { key: "status", label: "Status", type: "select", options: ["Active", "Suspended"] },
+    ],
+  },
+  routes: {
+    label: "Routes",
+    singular: "route",
+    columns: ["route_name", "origin", "destination", "stop_count"],
+    fields: [
+      { key: "route_name", label: "Route name", required: true },
+      { key: "origin", label: "Origin", required: true },
+      { key: "destination", label: "Destination", required: true },
+    ],
+  },
+  stops: {
+    label: "Stops",
+    singular: "stop",
+    columns: ["stop_name", "area", "route_count"],
+    fields: [
+      { key: "stop_name", label: "Stop name", required: true },
+      { key: "area", label: "Area" },
+    ],
+  },
+  buses: {
+    label: "Buses",
+    singular: "bus",
+    columns: ["bus_number", "bus_type", "operator_name"],
+    fields: [
+      { key: "bus_number", label: "Bus number", required: true },
+      { key: "bus_type", label: "Bus type" },
+      { key: "operator_id", label: "Operator", type: "lookup", lookup: "operators", valueKey: "operator_id", textKey: "operator_name", required: true },
+    ],
+  },
+  fares: {
+    label: "Fares",
+    singular: "fare record",
+    columns: ["route_name", "boarding_stop", "destination_stop", "approved_fare", "effective_from", "effective_to"],
+    fields: [
+      { key: "route_id", label: "Route", type: "lookup", lookup: "routes", valueKey: "route_id", textKey: "route_name", required: true },
+      { key: "from_stop_id", label: "Boarding stop", type: "lookup", lookup: "stops", valueKey: "stop_id", textKey: "stop_name", required: true },
+      { key: "to_stop_id", label: "Destination stop", type: "lookup", lookup: "stops", valueKey: "stop_id", textKey: "stop_name", required: true },
+      { key: "approved_fare", label: "Approved fare (BDT)", type: "number", min: "0", step: "0.01", required: true },
+      { key: "effective_from", label: "Effective from", type: "date", required: true },
+      { key: "effective_to", label: "Effective to (optional)", type: "date" },
+    ],
+  },
+  "route-stops": {
+    label: "Route stops",
+    singular: "route stop",
+    columns: ["route_name", "stop_name", "stop_order"],
+    fields: [
+      { key: "route_id", label: "Route", type: "lookup", lookup: "routes", valueKey: "route_id", textKey: "route_name", required: true },
+      { key: "stop_id", label: "Stop", type: "lookup", lookup: "stops", valueKey: "stop_id", textKey: "stop_name", required: true },
+      { key: "stop_order", label: "Sequence number", type: "number", min: "1", step: "1", required: true },
+    ],
+  },
+};
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const app = $("#app");
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
+
+function money(value) {
+  return `৳${Number(value || 0).toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function localDate() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function announce(message, isError = false) {
+  const toast = $("#toast");
+  toast.textContent = message;
+  toast.classList.toggle("error", isError);
+  toast.hidden = false;
+  window.clearTimeout(announce.timer);
+  announce.timer = window.setTimeout(() => { toast.hidden = true; }, 4200);
+}
+
+async function request(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  const [endpoint, query = ""] = path.split("?", 2);
+  if (state.csrfToken && !["GET", "HEAD"].includes((options.method || "GET").toUpperCase())) {
+    headers["X-CSRF-Token"] = state.csrfToken;
+  }
+  if (options.body && !(options.body instanceof FormData)) {
+    headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(options.body);
+  }
+
+  let response;
+  try {
+    response = await fetch(`api.php?path=${encodeURIComponent(endpoint)}${query ? `&${query}` : ""}`, {
+      credentials: "same-origin",
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error("The PHP server could not be reached. Start XAMPP Apache and MySQL, then refresh.");
+  }
+
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("This GitHub Pages preview is static. Run the PHP/MySQL app locally to use database features.");
+  }
+  const data = await response.json();
+  if (!response.ok) {
+    if (response.status === 401 && state.user) {
+      state.user = null;
+      renderAccount();
+    }
+    throw new Error(data.error || "The request could not be completed.");
+  }
+  return data;
+}
+
+async function loadLookups() {
+  const results = await Promise.all([
+    request("routes"),
+    request("buses"),
+    request("fares"),
+    request("stops"),
+  ]);
+  state.routes = results[0].items;
+  state.buses = results[1].items;
+  state.fares = results[2].items;
+  state.stops = results[3].items;
+}
+
+function renderAccount() {
+  const name = $("#accountName");
+  const button = $("#accountButton");
+  name.textContent = state.user ? `${state.user.full_name} · ${state.user.role}` : "";
+  button.textContent = state.user ? "Sign out" : "Sign in";
+  document.querySelectorAll(".signed-in-only").forEach((item) => { item.hidden = !state.user; });
+  document.querySelectorAll(".admin-only").forEach((item) => { item.hidden = state.user?.role !== "Admin"; });
+}
+
+function setConnection(connected, message = "") {
+  state.connection = connected;
+  const banner = $("#connectionBanner");
+  banner.hidden = !message;
+  banner.textContent = message;
+}
+
+function setPage(page) {
+  state.page = page;
+  document.querySelectorAll("[data-page]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.page === page);
+  });
+  render();
+}
+
+function homePage() {
+  return `
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Dhaka · Public transport</p>
+        <h1>A fair fare starts with knowing the right one.</h1>
+        <p>Check approved bus fares, report an overcharge, and follow your case from one simple place.</p>
+        <button class="button" data-page="fares">Check a bus fare <span aria-hidden="true">→</span></button>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="route-line"></div>
+        <div class="route-dot dot-one"></div><div class="route-dot dot-two"></div><div class="route-dot dot-three"></div>
+        <div class="ticket">
+          <div class="ticket-label">Approved fare</div>
+          <div class="ticket-amount">৳40</div>
+          <div class="ticket-route"><span></span><strong>Mirpur-10</strong><span>to Motijheel</span></div>
+        </div>
+        <div class="hero-note">Clear fares. Fair outcomes.</div>
+      </div>
+    </section>
+    <div class="section-heading">
+      <div><p class="eyebrow eyebrow-dark">How we help</p><h2>One ride. Three simple steps.</h2></div>
+    </div>
+    <section class="feature-grid">
+      <button class="feature-card" data-page="fares">
+        <span class="feature-icon">01</span><h3>Look up your fare</h3>
+        <p>See approved fares for supported routes, stops, and journey dates.</p>
+      </button>
+      <button class="feature-card" data-page="file">
+        <span class="feature-icon">02</span><h3>Report an overcharge</h3>
+        <p>Share your journey details and attach a photo of your ticket if you have one.</p>
+      </button>
+      <button class="feature-card" data-page="track">
+        <span class="feature-icon">03</span><h3>Follow your case</h3>
+        <p>Use your unique tracking number and filing email to check the latest decision.</p>
+      </button>
+    </section>
+    <section class="callout">
+      <div><h3>Travel with confidence</h3><p>Your complaint is recorded for an administrator to review.</p></div>
+      <button class="button button-dark" data-page="file">File a dispute</button>
+    </section>
+  `;
+}
+
+function pageHead(kicker, title, description) {
+  return `<div class="page-head"><p class="eyebrow">${escapeHtml(kicker)}</p><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p></div>`;
+}
+
+function selectOptions(items, valueKey, textKey, placeholder) {
+  return `<option value="">${escapeHtml(placeholder)}</option>${items.map((item) =>
+    `<option value="${escapeHtml(item[valueKey])}">${escapeHtml(item[textKey])}</option>`
+  ).join("")}`;
+}
+
+function fareLookupPage() {
+  const routeId = $("#lookupRoute")?.value || "";
+  const routeFares = state.fares.filter((fare) => !routeId || String(fare.route_id) === routeId);
+  const origins = uniqueBy(routeFares, "from_stop_id", "boarding_stop");
+  const destinationId = $("#lookupFrom")?.value || "";
+  const destinations = uniqueBy(routeFares.filter((fare) => !destinationId || String(fare.from_stop_id) === destinationId), "to_stop_id", "destination_stop");
+  return `
+    ${pageHead("Fare lookup", "Know the fare before you ride.", "Choose a route and stop pair to see the approved fare for your journey date.")}
+    <div class="lookup-layout">
+      <section class="panel">
+        <h2>Find an approved fare</h2>
+        <form id="lookupForm" class="form-grid">
+          <label class="field span-2">Route
+            <select id="lookupRoute" name="route_id" required>${selectOptions(state.routes, "route_id", "route_name", "Choose a route")}</select>
+          </label>
+          <label class="field">Boarding stop
+            <select id="lookupFrom" name="from_stop_id" required>${selectOptions(origins, "id", "name", "Choose a stop")}</select>
+          </label>
+          <label class="field">Destination stop
+            <select id="lookupTo" name="to_stop_id" required>${selectOptions(destinations, "id", "name", "Choose a stop")}</select>
+          </label>
+          <label class="field span-2">Journey date
+            <input name="journey_date" type="date" value="${localDate()}" required>
+          </label>
+          <div class="form-actions"><button class="button" type="submit">Show approved fare</button></div>
+        </form>
+      </section>
+      <section class="panel lookup-result" id="lookupResult" aria-live="polite">
+        <p class="eyebrow eyebrow-dark">Your fare</p><h2>Ready when you are</h2>
+        <p class="muted">Pick your route and both stops to see the approved amount.</p>
+      </section>
+    </div>
+    <section class="panel" style="margin-top:18px">
+      <h2>Currently active fares</h2>
+      ${fareTable(state.fares)}
+    </section>`;
+}
+
+function uniqueBy(items, idKey, nameKey) {
+  const seen = new Set();
+  return items.reduce((output, item) => {
+    const id = item[idKey];
+    if (!seen.has(String(id))) {
+      seen.add(String(id));
+      output.push({ id, name: item[nameKey] });
+    }
+    return output;
+  }, []);
+}
+
+function fareTable(items) {
+  if (!items.length) return `<div class="empty-state">No current fares are available yet.</div>`;
+  return `<div class="table-wrap"><table><thead><tr><th>Route</th><th>Boarding</th><th>Destination</th><th>Approved fare</th></tr></thead><tbody>
+    ${items.map((fare) => `<tr><td>${escapeHtml(fare.route_name)}</td><td>${escapeHtml(fare.boarding_stop)}</td><td>${escapeHtml(fare.destination_stop)}</td><td><strong>${money(fare.approved_fare)}</strong></td></tr>`).join("")}
+    </tbody></table></div>`;
+}
+
+function authPage() {
+  const registering = state.authMode === "register";
+  return `
+    <section class="panel auth-card">
+      <p class="eyebrow eyebrow-dark">${registering ? "New passenger account" : "Welcome back"}</p>
+      <h1 class="page-title">${registering ? "Create your account" : "Sign in to Fareline"}</h1>
+      <p class="muted">${registering ? "Passenger accounts can file disputes and manage their own cases." : "Sign in to file a dispute or review your cases."}</p>
+      <form class="form-grid" data-form="auth" data-mode="${registering ? "register" : "login"}">
+        ${registering ? `<label class="field span-2">Full name<input name="full_name" maxlength="100" autocomplete="name" required></label>` : ""}
+        <label class="field span-2">Email address<input name="email" type="email" maxlength="100" autocomplete="email" required></label>
+        ${registering ? `<label class="field span-2">Phone (optional)<input name="phone" type="tel" maxlength="15" autocomplete="tel"></label>` : ""}
+        <label class="field span-2">Password<input name="password" type="password" minlength="${registering ? "10" : "1"}" autocomplete="${registering ? "new-password" : "current-password"}" required></label>
+        <div class="form-actions"><button class="button" type="submit">${registering ? "Create passenger account" : "Sign in"}</button></div>
+      </form>
+      <div class="auth-switch"><span>${registering ? "Already registered?" : "New to Fareline?"}</span>
+        <button data-action="auth-mode" data-mode="${registering ? "login" : "register"}">${registering ? "Sign in" : "Create a passenger account"}</button>
+      </div>
+      <p class="form-hint">Administrator accounts are created by the project team on the local server.</p>
+    </section>`;
+}
+
+function fileComplaintPage() {
+  if (!state.user) {
+    return `${pageHead("Passenger services", "File a fare dispute.", "Sign in or create a passenger account to submit and track a case.")}${authPage()}`;
+  }
+  if (state.user.role !== "Passenger") {
+    return `${pageHead("Passenger services", "Dispute filing is for passengers.", "Sign in with a passenger account to file a new case.")}`;
+  }
+  const fareOptions = state.fares.map((fare) =>
+    `<option value="${escapeHtml(fare.fare_id)}">${escapeHtml(`${fare.route_name} · ${fare.boarding_stop} to ${fare.destination_stop} · ${money(fare.approved_fare)}`)}</option>`
+  ).join("");
+  const busOptions = state.buses.map((bus) =>
+    `<option value="${escapeHtml(bus.bus_id)}">${escapeHtml(`${bus.bus_number} · ${bus.operator_name}`)}</option>`
+  ).join("");
+  return `
+    ${pageHead("Passenger services", "Tell us what happened.", "Add your journey details. A unique tracking number is generated when your complaint is saved.")}
+    <section class="panel">
+      <form id="complaintForm" class="form-grid">
+        <label class="field span-2">Approved fare and journey
+          <select name="fare_id" required><option value="">Choose the route and fare</option>${fareOptions}</select>
+        </label>
+        <label class="field">Bus
+          <select name="bus_id" required><option value="">Choose the bus</option>${busOptions}</select>
+        </label>
+        <label class="field">Journey date<input name="journey_date" type="date" max="${localDate()}" required></label>
+        <label class="field">Approximate time<input name="journey_time" type="time"></label>
+        <label class="field">Amount paid (BDT)<input name="amount_paid" type="number" min="0.01" step="0.01" placeholder="e.g. 60.00" required></label>
+        <label class="field span-2">What happened?<textarea name="description" maxlength="2000" placeholder="Describe the fare you were asked to pay." required></textarea></label>
+        <label class="field span-2">Ticket or journey photo (optional)
+          <input name="photo" type="file" accept="image/jpeg,image/png,image/webp">
+          <span class="form-hint">JPEG, PNG, or WebP · up to 5 MB</span>
+        </label>
+        <div class="form-actions"><button class="button" type="submit">Submit complaint</button><span class="form-hint">Closed cases cannot be edited or removed by passengers.</span></div>
+      </form>
+    </section>`;
+}
+
+function complaintTable(items, admin = false) {
+  if (!items.length) return `<div class="empty-state">No complaints to show yet.</div>`;
+  return `<div class="table-wrap"><table><thead><tr>
+    <th>Tracking number</th>${admin ? "<th>Passenger</th>" : ""}
+    <th>Route</th><th>Bus</th><th>Paid / fare</th><th>Difference</th><th>Status</th><th>Actions</th>
+    </tr></thead><tbody>${items.map((item) => `<tr>
+      <td><span class="tracking">${escapeHtml(item.tracking_number)}</span></td>
+      ${admin ? `<td>${escapeHtml(item.passenger_name)}</td>` : ""}
+      <td>${escapeHtml(item.route_name)}<div class="form-hint">${escapeHtml(item.boarding_stop)} → ${escapeHtml(item.destination_stop)}</div></td>
+      <td>${escapeHtml(item.bus_number)}</td>
+      <td>${money(item.amount_paid)}<div class="form-hint">fare ${money(item.approved_fare)}</div></td>
+      <td>${money(item.fare_difference)}</td>
+      <td>${statusBadge(item.status)}</td>
+      <td><div class="row-actions">
+        ${admin ? `<button class="button button-quiet" data-action="review" data-id="${item.complaint_id}">Review</button>` : ""}
+        ${item.photos?.length ? `<button class="button button-quiet" data-action="show-photos" data-id="${item.complaint_id}" data-count="${item.photos.length}">Evidence (${item.photos.length})</button>` : ""}
+        <button class="button button-quiet" data-action="edit-complaint" data-id="${item.complaint_id}">Edit</button>
+        <button class="button button-quiet" data-action="delete-complaint" data-id="${item.complaint_id}" aria-label="Delete complaint">Delete</button>
+      </div></td>
+    </tr>`).join("")}</tbody></table></div>`;
+}
+
+function statusBadge(status) {
+  const css = status === "Resolved" ? "status-resolved" :
+    status === "Rejected" ? "status-rejected" :
+      status === "Under Review" ? "status-review" : "";
+  return `<span class="status ${css}">${escapeHtml(status)}</span>`;
+}
+
+async function casesPage() {
+  const data = await request("complaints");
+  const cases = data.items;
+  const pending = cases.filter((item) => item.status === "Pending").length;
+  const reviewing = cases.filter((item) => item.status === "Under Review").length;
+  const resolved = cases.filter((item) => ["Resolved", "Rejected"].includes(item.status)).length;
+  return `
+    ${pageHead("Passenger account", "My complaints", "Your case details and the latest administrator decisions.")}
+    <div class="stats-grid">
+      ${statCard("Total cases", cases.length)}
+      ${statCard("Pending", pending)}
+      ${statCard("Under review", reviewing)}
+      ${statCard("Resolved / rejected", resolved)}
+    </div>
+    <section class="panel"><div class="toolbar"><h2>Complaint records</h2><button class="button" data-page="file">File a dispute</button></div>${complaintTable(cases)}</section>`;
+}
+
+function statCard(label, value) {
+  return `<div class="stat-card"><span><i class="stat-dot"></i>${escapeHtml(label)}</span><strong>${Number(value)}</strong></div>`;
+}
+
+function trackingPage() {
+  return `
+    ${pageHead("Case tracking", "A clear update, whenever you need one.", "Enter the tracking number and passenger email used when the complaint was filed.")}
+    <div class="lookup-layout">
+      <section class="panel"><h2>Find a complaint</h2>
+        <form id="trackForm" class="form-grid">
+          <label class="field span-2">Tracking number<input name="tracking_number" placeholder="FD-YYMMDD-XXXXXX" maxlength="20" required></label>
+          <label class="field span-2">Passenger email<input name="email" type="email" required></label>
+          <div class="form-actions"><button class="button" type="submit">Check status</button></div>
+        </form>
+      </section>
+      <section class="panel" id="trackResult" aria-live="polite"><p class="eyebrow eyebrow-dark">Your case</p><h2>Updates at a glance</h2><p class="muted">Case details are shown only when the tracking number and filing email match.</p></section>
+    </div>`;
+}
+
+async function adminOverview() {
+  const [complaintData, routes, operators] = await Promise.all([
+    request("complaints"),
+    request("manage/routes"),
+    request("manage/operators"),
+  ]);
+  const complaints = complaintData.items;
+  const open = complaints.filter((item) => ["Pending", "Under Review"].includes(item.status)).length;
+  return `
+    ${pageHead("Admin workspace", "The admin desk.", "Review complaints, keep fare records current, and understand where disputes are happening.")}
+    <div class="stats-grid">
+      ${statCard("Total complaints", complaints.length)}
+      ${statCard("Open cases", open)}
+      ${statCard("Routes", routes.items.length)}
+      ${statCard("Operators", operators.items.length)}
+    </div>
+    <section class="panel"><div class="toolbar"><h2>Complaint records</h2><button class="button button-light" data-action="open-review">Record a review</button></div>${complaintTable(complaints, true)}</section>
+    <div class="two-column" style="margin-top:16px">
+      <section class="panel"><h2>Disputed routes</h2><div class="report-list" id="routeReport">Loading report…</div></section>
+      <section class="panel"><h2>Operator complaints</h2><div class="report-list" id="operatorReport">Loading report…</div></section>
+    </div>`;
+}
+
+async function loadReports() {
+  try {
+    const [routes, operators] = await Promise.all([
+      request("manage/route-reports"),
+      request("manage/operator-reports"),
+    ]);
+    $("#routeReport").innerHTML = routes.items.length ? routes.items.map((row) =>
+      `<p>${escapeHtml(row.route_name)} · ${Number(row.total_complaints)} complaints · avg ${money(row.avg_overcharge)}</p>`
+    ).join("") : `<p class="muted">No route disputes recorded yet.</p>`;
+    $("#operatorReport").innerHTML = operators.items.length ? operators.items.map((row) =>
+      `<p>${escapeHtml(row.operator_name)} · ${Number(row.total_complaints)} complaints · total ${money(row.total_overcharge)}</p>`
+    ).join("") : `<p class="muted">No operator complaints recorded yet.</p>`;
+  } catch (error) {
+    announce(error.message, true);
+  }
+}
+
+async function renderAdmin() {
+  const tabs = [
+    ["overview", "Overview"],
+    ["manage", "Manage data"],
+    ["reviews", "Review history"],
+  ];
+  let content = "";
+  if (state.adminTab === "overview") content = await adminOverview();
+  if (state.adminTab === "manage") content = await managePage();
+  if (state.adminTab === "reviews") content = await reviewsPage();
+  const tabNavigation = `<div class="admin-tabs" style="margin:0 0 16px">${tabs.map(([key, label]) =>
+    `<button class="admin-tab ${state.adminTab === key ? "active" : ""}" data-action="admin-tab" data-tab="${key}">${label}</button>`
+  ).join("")}</div>`;
+  const headingEnd = content.indexOf("</div>");
+  app.innerHTML = headingEnd === -1
+    ? `${tabNavigation}${content}`
+    : `${content.slice(0, headingEnd + 6)}${tabNavigation}${content.slice(headingEnd + 6)}`;
+  if (state.adminTab === "overview") loadReports();
+}
+
+async function managePage() {
+  const config = resourceConfig[state.manageResource];
+  const result = await request(`manage/${state.manageResource}`);
+  const rows = result.items;
+  return `
+    ${pageHead("Administrator tools", "Manage the fare network.", "Create, update, and remove transport records. Existing complaint history remains protected by database relationships.")}
+    <div class="admin-tabs">${Object.entries(resourceConfig).map(([key, resource]) =>
+      `<button class="admin-tab ${state.manageResource === key ? "active" : ""}" data-action="manage-tab" data-resource="${key}">${resource.label}</button>`
+    ).join("")}</div>
+    <div class="two-column">
+      <section class="panel"><h2 id="manageFormTitle">Add ${config.singular}</h2>
+        <form id="manageForm" class="form-grid" data-resource="${state.manageResource}">
+          <input type="hidden" name="record_id">
+          ${config.fields.map((field) => renderField(field)).join("")}
+          <div class="form-actions"><button class="button" type="submit" id="manageSubmit">Create ${config.singular}</button><button class="button button-light" type="button" data-action="reset-manage" hidden>Cancel edit</button></div>
+        </form>
+      </section>
+      <section class="panel"><h2>${config.label}</h2>
+        <label class="field" style="margin-bottom:13px">Search records<input class="search-input" id="manageSearch" placeholder="Filter this list"></label>
+        ${manageTable(config, rows)}
+      </section>
+    </div>`;
+}
+
+function renderField(field, value = "") {
+  const options = field.type === "select"
+    ? field.options.map((option) => `<option value="${escapeHtml(option)}" ${String(value) === option ? "selected" : ""}>${escapeHtml(option)}</option>`).join("")
+    : field.type === "lookup"
+      ? (state[field.lookup] || []).map((option) =>
+        `<option value="${escapeHtml(option[field.valueKey])}" ${String(value) === String(option[field.valueKey]) ? "selected" : ""}>${escapeHtml(option[field.textKey])}</option>`
+      ).join("")
+      : "";
+  const type = field.type === "lookup" ? "select" : (field.type || "text");
+  const attributes = field.type === "number"
+    ? `min="${field.min}" step="${field.step}"`
+    : "";
+  return `<label class="field">${escapeHtml(field.label)}
+    ${type === "select"
+      ? `<select name="${field.key}" ${field.required ? "required" : ""}><option value="">Choose ${escapeHtml(field.label.toLowerCase())}</option>${options}</select>`
+      : `<input name="${field.key}" type="${type}" value="${escapeHtml(value)}" ${attributes} ${field.required ? "required" : ""}>`}
+  </label>`;
+}
+
+function manageTable(config, rows) {
+  if (!rows.length) return `<div class="empty-state">No ${escapeHtml(config.label.toLowerCase())} have been added.</div>`;
+  const headers = config.columns.map((column) => `<th>${escapeHtml(column.replaceAll("_", " "))}</th>`).join("");
+  const rowId = (row) => config === resourceConfig["route-stops"]
+    ? `${row.route_id}-${row.stop_id}`
+    : "";
+  const idField = {
+    operators: "operator_id",
+    routes: "route_id",
+    stops: "stop_id",
+    buses: "bus_id",
+    fares: "fare_id",
+    "route-stops": null,
+  }[state.manageResource];
+  return `<div class="table-wrap"><table><thead><tr>${headers}<th>Actions</th></tr></thead><tbody>
+    ${rows.map((row) => `<tr data-searchable="${escapeHtml(config.columns.map((key) => row[key] ?? "").join(" "))}">
+      ${config.columns.map((key) => `<td>${escapeHtml(key === "approved_fare" ? money(row[key]) : (row[key] ?? "—"))}</td>`).join("")}
+      <td><div class="row-actions"><button class="button button-quiet" data-action="edit-resource" data-resource="${state.manageResource}" data-id="${idField ? row[idField] : rowId(row)}">Edit</button>
+      <button class="button button-quiet" data-action="delete-resource" data-resource="${state.manageResource}" data-id="${idField ? row[idField] : row.route_id}" ${state.manageResource === "route-stops" ? `data-stop-id="${row.stop_id}"` : ""}>Delete</button></div></td>
+    </tr>`).join("")}</tbody></table></div>`;
+}
+
+async function reviewsPage() {
+  const result = await request("reviews");
+  const items = result.items;
+  return `
+    ${pageHead("Administrator tools", "A complete decision history.", "Review records are append-only so the full complaint audit trail is preserved.")}
+    <section class="panel"><div class="toolbar"><h2>Recorded decisions</h2><button class="button" data-action="open-review">Record a review</button></div>
+      ${items.length ? `<div class="table-wrap"><table><thead><tr><th>Tracking number</th><th>Decision</th><th>Admin</th><th>Remarks</th><th>Time</th></tr></thead><tbody>
+      ${items.map((item) => `<tr><td class="tracking">${escapeHtml(item.tracking_number)}</td><td>${statusBadge(item.decision)}</td><td>${escapeHtml(item.admin_name)}</td><td>${escapeHtml(item.remarks || "—")}</td><td>${escapeHtml(item.reviewed_at)}</td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="empty-state">No reviews have been recorded.</div>`}
+    </section>`;
+}
+
+async function render() {
+  if (state.page === "home") app.innerHTML = homePage();
+  else if (state.page === "fares") app.innerHTML = fareLookupPage();
+  else if (state.page === "file") app.innerHTML = fileComplaintPage();
+  else if (state.page === "track") app.innerHTML = trackingPage();
+  else if (state.page === "auth") app.innerHTML = authPage();
+  else if (state.page === "cases") {
+    if (!state.user) { setPage("auth"); return; }
+    try { app.innerHTML = await casesPage(); }
+    catch (error) { showErrorPage(error); }
+  } else if (state.page === "admin") {
+    if (state.user?.role !== "Admin") { setPage("home"); announce("Administrator access is required.", true); return; }
+    try { await renderAdmin(); }
+    catch (error) { showErrorPage(error); }
+  }
+  app.focus({ preventScroll: true });
+}
+
+function showErrorPage(error) {
+  app.innerHTML = `<section class="panel"><p class="eyebrow eyebrow-dark">Unable to load</p><h1 class="page-title">The database could not be reached.</h1><p class="muted">${escapeHtml(error.message)}</p><button class="button" data-action="retry">Try again</button></section>`;
+}
+
+function dialog(title, content) {
+  let element = $("#appDialog");
+  if (!element) {
+    document.body.insertAdjacentHTML("beforeend", `<dialog id="appDialog"><div class="dialog-head"><h2></h2><button class="icon-button" data-action="close-dialog" aria-label="Close dialog">×</button></div><div class="dialog-body"></div></dialog>`);
+    element = $("#appDialog");
+  }
+  $(".dialog-head h2", element).textContent = title;
+  $(".dialog-body", element).innerHTML = content;
+  element.showModal();
+  return element;
+}
+
+async function openComplaintEditor(id) {
+  const { item } = await request(`complaints/${id}`);
+  const fareOptions = state.fares.map((fare) =>
+    `<option value="${fare.fare_id}" ${Number(fare.fare_id) === Number(item.fare_id) ? "selected" : ""}>${escapeHtml(`${fare.route_name} · ${fare.boarding_stop} to ${fare.destination_stop} · ${money(fare.approved_fare)}`)}</option>`
+  ).join("");
+  const busOptions = state.buses.map((bus) =>
+    `<option value="${bus.bus_id}" ${Number(bus.bus_id) === Number(item.bus_id) ? "selected" : ""}>${escapeHtml(`${bus.bus_number} · ${bus.operator_name}`)}</option>`
+  ).join("");
+  dialog(`Edit ${item.tracking_number}`, `
+    <form id="editComplaintForm" class="form-grid" data-id="${item.complaint_id}">
+      <label class="field span-2">Fare<select name="fare_id" required>${fareOptions}</select></label>
+      <label class="field">Bus<select name="bus_id" required>${busOptions}</select></label>
+      <label class="field">Journey date<input type="date" name="journey_date" value="${escapeHtml(item.journey_date)}" required></label>
+      <label class="field">Journey time<input type="time" name="journey_time" value="${escapeHtml((item.journey_time || "").slice(0, 5))}"></label>
+      <label class="field">Amount paid<input type="number" name="amount_paid" min="0.01" step="0.01" value="${escapeHtml(item.amount_paid)}" required></label>
+      <label class="field span-2">Description<textarea name="description" maxlength="2000">${escapeHtml(item.description || "")}</textarea></label>
+      <div class="form-actions"><button class="button" type="submit">Save changes</button></div>
+    </form>`);
+}
+
+async function openReviewForm() {
+  const result = await request("complaints");
+  const cases = result.items;
+  dialog("Record an administrator review", `
+    <form id="reviewForm" class="form-grid">
+      <label class="field span-2">Complaint
+        <select name="complaint_id" required><option value="">Choose a complaint</option>${cases.map((item) =>
+          `<option value="${item.complaint_id}">${escapeHtml(`${item.tracking_number} · ${item.passenger_name} · ${item.status}`)}</option>`
+        ).join("")}</select>
+      </label>
+      <label class="field span-2">Decision
+        <select name="decision" required><option>Under Review</option><option>Resolved</option><option>Rejected</option></select>
+      </label>
+      <label class="field span-2">Remarks<textarea name="remarks" maxlength="2000" placeholder="Add the reason or next steps"></textarea></label>
+      <div class="form-actions"><button class="button" type="submit">Save review</button></div>
+    </form>`);
+}
+
+function reportStatus(item) {
+  const steps = ["Pending", "Under Review", "Resolved"];
+  const index = item.status === "Rejected" ? 2 : steps.indexOf(item.status);
+  return `<div class="case-result"><span class="tracking">${escapeHtml(item.tracking_number)}</span><h3>${escapeHtml(item.status)}</h3>
+    ${steps.map((step, position) => `<div class="status-step"><span class="step-dot ${position < index ? "past" : position === index ? "current" : ""}"></span>${step === "Resolved" && item.status === "Rejected" ? "Resolved / rejected" : step}</div>`).join("")}
+    <p class="muted" style="margin-top:15px">${escapeHtml(item.route_name)} · ${escapeHtml(item.boarding_stop)} to ${escapeHtml(item.destination_stop)} · filed ${escapeHtml(item.filed_at)}</p></div>`;
+}
+
+function formObject(form) {
+  return Object.fromEntries(new FormData(form).entries());
+}
+
+document.addEventListener("click", async (event) => {
+  const pageButton = event.target.closest("[data-page]");
+  if (pageButton) {
+    event.preventDefault();
+    setPage(pageButton.dataset.page);
+    return;
+  }
+  const button = event.target.closest("[data-action]");
+  if (!button) return;
+  const action = button.dataset.action;
+  try {
+    if (action === "auth-mode") {
+      state.authMode = button.dataset.mode;
+      setPage("auth");
+    } else if (action === "admin-tab") {
+      state.adminTab = button.dataset.tab;
+      await render();
+    } else if (action === "manage-tab") {
+      state.manageResource = button.dataset.resource;
+      await loadLookups();
+      await render();
+    } else if (action === "retry") {
+      await loadLookups();
+      await render();
+    } else if (action === "edit-complaint") {
+      await openComplaintEditor(button.dataset.id);
+    } else if (action === "delete-complaint") {
+      if (window.confirm("Delete this complaint? Its photos and review history will also be removed.")) {
+        await request(`complaints/${button.dataset.id}`, { method: "DELETE" });
+        announce("Complaint deleted.");
+        await render();
+      }
+    } else if (action === "review" || action === "open-review") {
+      await openReviewForm();
+    } else if (action === "edit-resource") {
+      const { items } = await request(`manage/${button.dataset.resource}`);
+      const row = items.find((item) => String(
+        button.dataset.resource === "route-stops"
+          ? `${item.route_id}-${item.stop_id}`
+          : item[{ operators: "operator_id", routes: "route_id", stops: "stop_id", buses: "bus_id", fares: "fare_id" }[button.dataset.resource]]
+      ) === button.dataset.id);
+      if (!row) throw new Error("That record is no longer available.");
+      const form = $("#manageForm");
+      const config = resourceConfig[button.dataset.resource];
+      form.elements.record_id.value = button.dataset.id;
+      config.fields.forEach((field) => {
+        const control = form.elements[field.key];
+        if (control) control.value = row[field.key] ?? "";
+      });
+      $("#manageFormTitle").textContent = `Edit ${config.singular}`;
+      $("#manageSubmit").textContent = `Save ${config.singular}`;
+      $('[data-action="reset-manage"]', app).hidden = false;
+      form.scrollIntoView({ behavior: "smooth", block: "center" });
+    } else if (action === "reset-manage") {
+      $("#manageForm").reset();
+      $("#manageForm").elements.record_id.value = "";
+      $("#manageFormTitle").textContent = `Add ${resourceConfig[state.manageResource].singular}`;
+      $("#manageSubmit").textContent = `Create ${resourceConfig[state.manageResource].singular}`;
+      button.hidden = true;
+    } else if (action === "delete-resource") {
+      const name = resourceConfig[button.dataset.resource].singular;
+      if (window.confirm(`Delete this ${name}? Records used by fares or complaints cannot be removed.`)) {
+        const path = button.dataset.resource === "route-stops"
+          ? `manage/route-stops/${button.dataset.id}?stop_id=${button.dataset.stopId}`
+          : `manage/${button.dataset.resource}/${button.dataset.id}`;
+        await request(path, { method: "DELETE" });
+        announce(`${name[0].toUpperCase()}${name.slice(1)} deleted.`);
+        await render();
+      }
+    } else if (action === "show-photos") {
+      const result = await request(`complaints/${button.dataset.id}`);
+      const photos = result.item.photos || [];
+      dialog("Complaint evidence", photos.length
+        ? `<div class="evidence-list">${photos.map((photo) => `<a class="evidence-link" href="api.php?path=photos%2F${photo.photo_id}" target="_blank" rel="noopener">Open evidence photo</a><button class="button button-quiet" data-action="delete-photo" data-id="${photo.photo_id}">Remove</button>`).join("")}</div>`
+        : `<p class="muted">No evidence photos are attached to this complaint.</p>`);
+    } else if (action === "delete-photo") {
+      await request(`photos/${button.dataset.id}`, { method: "DELETE" });
+      announce("Evidence photo removed.");
+      $("#appDialog")?.close();
+      await render();
+    } else if (action === "close-dialog") {
+      $("#appDialog")?.close();
+    }
+  } catch (error) {
+    announce(error.message, true);
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement)) return;
+  event.preventDefault();
+  try {
+    if (form.id === "lookupForm") {
+      const values = formObject(form);
+      const result = await request(`lookup?route_id=${encodeURIComponent(values.route_id)}&from_stop_id=${encodeURIComponent(values.from_stop_id)}&to_stop_id=${encodeURIComponent(values.to_stop_id)}&journey_date=${encodeURIComponent(values.journey_date)}`);
+      const panel = $("#lookupResult");
+      if (result.items.length) {
+        const fare = result.items[0];
+        panel.innerHTML = `<p class="eyebrow eyebrow-dark">Approved fare · ${escapeHtml(fare.route_name)}</p><div class="fare-price">${money(fare.approved_fare)} <small>BDT</small></div><h2>${escapeHtml(fare.boarding_stop)} to ${escapeHtml(fare.destination_stop)}</h2><p class="muted">Valid from ${escapeHtml(fare.effective_from)}${fare.effective_to ? ` until ${escapeHtml(fare.effective_to)}` : " · no expiry set"}</p>`;
+      } else {
+        panel.innerHTML = `<p class="eyebrow eyebrow-dark">No fare on file</p><h2>Try another stop pair.</h2><p class="muted">There is no approved fare record for this route and journey date.</p>`;
+      }
+    } else if (form.id === "trackForm") {
+      const values = formObject(form);
+      const result = await request(`track?tracking_number=${encodeURIComponent(values.tracking_number)}&email=${encodeURIComponent(values.email)}`);
+      $("#trackResult").innerHTML = `<p class="eyebrow eyebrow-dark">Your case</p>${reportStatus(result.item)}`;
+    } else if (form.dataset.form === "auth") {
+      const mode = form.dataset.mode;
+      const result = await request(`auth/${mode}`, { method: "POST", body: formObject(form) });
+      state.user = result.user;
+      state.csrfToken = result.csrfToken;
+      renderAccount();
+      announce(mode === "register" ? "Passenger account created." : `Welcome back, ${result.user.full_name}.`);
+      setPage(mode === "register" ? "file" : (result.user.role === "Admin" ? "admin" : "cases"));
+    } else if (form.id === "complaintForm") {
+      const values = formObject(form);
+      const photo = form.elements.photo.files[0];
+      const result = await request("complaints", { method: "POST", body: values });
+      if (photo) {
+        const formData = new FormData();
+        formData.append("photo", photo);
+        try {
+          await request(`complaints/${result.item.complaint_id}/photos`, { method: "POST", body: formData });
+        } catch (error) {
+          announce(`Complaint saved as ${result.item.tracking_number}, but its photo could not be uploaded: ${error.message}`, true);
+          setPage("cases");
+          return;
+        }
+      }
+      announce(`Complaint saved. Tracking number: ${result.item.tracking_number}`);
+      setPage("cases");
+    } else if (form.id === "editComplaintForm") {
+      await request(`complaints/${form.dataset.id}`, { method: "PUT", body: formObject(form) });
+      $("#appDialog").close();
+      announce("Complaint updated.");
+      await render();
+    } else if (form.id === "reviewForm") {
+      await request("reviews", { method: "POST", body: formObject(form) });
+      $("#appDialog").close();
+      announce("Review saved. The complaint status has been synchronized.");
+      state.adminTab = "overview";
+      await render();
+    } else if (form.id === "manageForm") {
+      const values = formObject(form);
+      const id = values.record_id;
+      delete values.record_id;
+      const routeStopsId = state.manageResource === "route-stops" && id ? id.split("-")[0] : "";
+      const url = id
+        ? `manage/${state.manageResource}/${routeStopsId || id}`
+        : `manage/${state.manageResource}`;
+      await request(url, { method: id ? "PUT" : "POST", body: values });
+      announce(`${resourceConfig[state.manageResource].singular} ${id ? "updated" : "created"}.`);
+      await loadLookups();
+      await render();
+    }
+  } catch (error) {
+    announce(error.message, true);
+  }
+});
+
+document.addEventListener("change", (event) => {
+  if (event.target.id === "lookupRoute" || event.target.id === "lookupFrom") {
+    const oldFrom = $("#lookupFrom")?.value || "";
+    const oldTo = $("#lookupTo")?.value || "";
+    const routeFares = state.fares.filter((fare) => !$("#lookupRoute").value || String(fare.route_id) === $("#lookupRoute").value);
+    const origins = uniqueBy(routeFares, "from_stop_id", "boarding_stop");
+    $("#lookupFrom").innerHTML = selectOptions(origins, "id", "name", "Choose a stop");
+    if (origins.some((stop) => String(stop.id) === oldFrom)) $("#lookupFrom").value = oldFrom;
+    const destinations = uniqueBy(
+      routeFares.filter((fare) => !$("#lookupFrom").value || String(fare.from_stop_id) === $("#lookupFrom").value),
+      "to_stop_id",
+      "destination_stop",
+    );
+    $("#lookupTo").innerHTML = selectOptions(destinations, "id", "name", "Choose a stop");
+    if (destinations.some((stop) => String(stop.id) === oldTo)) $("#lookupTo").value = oldTo;
+  }
+});
+
+document.addEventListener("input", (event) => {
+  if (event.target.id === "manageSearch") {
+    const query = event.target.value.toLowerCase();
+    event.target.closest(".panel").querySelectorAll("tbody tr").forEach((row) => {
+      row.hidden = !row.dataset.searchable.toLowerCase().includes(query);
+    });
+  }
+});
+
+$("#accountButton").addEventListener("click", async () => {
+  if (!state.user) {
+    state.authMode = "login";
+    setPage("auth");
+    return;
+  }
+  try {
+    const result = await request("auth/logout", { method: "POST", body: {} });
+    state.user = null;
+    state.csrfToken = result.csrfToken;
+    renderAccount();
+    announce("You are signed out.");
+    setPage("home");
+  } catch (error) {
+    announce(error.message, true);
+  }
+});
+
+async function initialize() {
+  try {
+    const session = await request("me");
+    state.user = session.user;
+    state.csrfToken = session.csrfToken;
+    await loadLookups();
+    setConnection(true);
+  } catch (error) {
+    setConnection(false, "UI preview mode · To connect the MySQL database, follow the local XAMPP setup in README.md.");
+    console.info("Fareline API is not available on this host:", error.message);
+  }
+  renderAccount();
+  await render();
+}
+
+initialize();

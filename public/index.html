@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102f2d">
+  <meta name="description" content="Look up approved Dhaka bus fares, report an overcharge, and follow your case.">
+  <title>Fareline — fare clarity for every ride</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="#" data-page="home" aria-label="Fareline home">
+        <span class="brand-mark" aria-hidden="true">F</span>
+        <span>fareline<span class="brand-period">.</span></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-link active" data-page="home">Home</button>
+        <button class="nav-link" data-page="fares">Fare lookup</button>
+        <button class="nav-link" data-page="file">File a dispute</button>
+        <button class="nav-link" data-page="track">Track a case</button>
+        <button class="nav-link signed-in-only" data-page="cases" hidden>My cases</button>
+        <button class="nav-link admin-only" data-page="admin" hidden>Admin desk</button>
+      </nav>
+      <div class="account-area" id="accountArea">
+        <span class="account-name" id="accountName"></span>
+        <button class="button button-dark button-small" id="accountButton">Sign in</button>
+      </div>
+    </header>
+
+    <div class="connection-banner" id="connectionBanner" role="status" hidden></div>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <main id="app" tabindex="-1"></main>
+    <footer class="footer">
+      <a class="brand brand-footer" href="#" data-page="home"><span class="brand-mark">F</span><span>fareline<span class="brand-period">.</span></span></a>
+      <span>Know the fare. Keep the receipt. Get a fair hearing.</span>
+      <span>North South University · CSE311L · Team 06</span>
+    </footer>
+  </div>
+</body>
+</html>

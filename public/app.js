@@ -12,6 +12,8 @@ const state = {
   connection: false,
 };
 
+const isGitHubPages = location.hostname === "nsu-cse311-team-06.github.io";
+
 const resourceConfig = {
   operators: {
     label: "Operators",
@@ -128,11 +130,15 @@ async function request(path, options = {}) {
       headers,
     });
   } catch {
-    throw new Error("The PHP server could not be reached. Start XAMPP Apache and MySQL, then refresh.");
+    throw new Error(isGitHubPages
+      ? "The database-backed app is unavailable. Open the live Fareline site and try again."
+      : "The PHP server could not be reached. Start XAMPP Apache and MySQL, then refresh.");
   }
 
   if (!response.headers.get("content-type")?.includes("application/json")) {
-    throw new Error("This GitHub Pages preview is static. Run the PHP/MySQL app locally to use database features.");
+    throw new Error(isGitHubPages
+      ? "GitHub Pages is a static preview. Open live Fareline for database features."
+      : "The PHP API returned an unexpected response. Check the server and try again.");
   }
   const data = await response.json();
   if (!response.ok) {
@@ -165,6 +171,7 @@ function renderAccount() {
   button.textContent = state.user ? "Sign out" : "Sign in";
   document.querySelectorAll(".signed-in-only").forEach((item) => { item.hidden = !state.user; });
   document.querySelectorAll(".admin-only").forEach((item) => { item.hidden = state.user?.role !== "Admin"; });
+  document.querySelectorAll(".admin-login").forEach((item) => { item.hidden = state.user?.role === "Admin"; });
 }
 
 function setConnection(connected, message = "") {
@@ -183,6 +190,10 @@ function setPage(page) {
 }
 
 function homePage() {
+  const featuredFare = state.fares[0];
+  const fareAmount = featuredFare ? money(featuredFare.approved_fare).replace(/\.00$/, "") : "—";
+  const boardingStop = featuredFare ? escapeHtml(featuredFare.boarding_stop) : "No fare data";
+  const destinationStop = featuredFare ? `to ${escapeHtml(featuredFare.destination_stop)}` : "Awaiting setup";
   return `
     <section class="hero">
       <div class="hero-copy">
@@ -195,9 +206,9 @@ function homePage() {
         <div class="route-line"></div>
         <div class="route-dot dot-one"></div><div class="route-dot dot-two"></div><div class="route-dot dot-three"></div>
         <div class="ticket">
-          <div class="ticket-label">Approved fare</div>
-          <div class="ticket-amount">৳40</div>
-          <div class="ticket-route"><span></span><strong>Mirpur-10</strong><span>to Motijheel</span></div>
+          <div class="ticket-label">${featuredFare ? "Current approved fare" : "Database fare"}</div>
+          <div class="ticket-amount">${fareAmount}</div>
+          <div class="ticket-route"><span></span><strong>${boardingStop}</strong><span>${destinationStop}</span></div>
         </div>
       </div>
     </section>
@@ -298,7 +309,7 @@ function authPage() {
     <section class="panel auth-card">
       <p class="eyebrow eyebrow-dark">${registering ? "New passenger account" : "Welcome back"}</p>
       <h1 class="page-title">${registering ? "Create your account" : "Sign in to Fareline"}</h1>
-      <p class="muted">${registering ? "Passenger accounts can file disputes and manage their own cases." : "Sign in to file a dispute or review your cases."}</p>
+      <p class="muted">${registering ? "Passenger accounts can file disputes and manage their own cases." : "Sign in to file a dispute, review your cases, or open the Admin Desk."}</p>
       <form class="form-grid" data-form="auth" data-mode="${registering ? "register" : "login"}">
         ${registering ? `<label class="field span-2">Full name<input name="full_name" maxlength="100" autocomplete="name" required></label>` : ""}
         <label class="field span-2">Email address<input name="email" type="email" maxlength="100" autocomplete="email" required></label>
@@ -309,7 +320,9 @@ function authPage() {
       <div class="auth-switch"><span>${registering ? "Already registered?" : "New to Fareline?"}</span>
         <button data-action="auth-mode" data-mode="${registering ? "login" : "register"}">${registering ? "Sign in" : "Create a passenger account"}</button>
       </div>
-      <p class="form-hint">Administrator accounts are created by the project team on the local server.</p>
+      <p class="form-hint">${registering
+    ? "Administrator accounts are provisioned by the project team and cannot be self-registered."
+    : "Administrator? Sign in here with your provisioned Admin account. The Admin Desk appears after login."}</p>
     </section>`;
 }
 
@@ -649,6 +662,13 @@ document.addEventListener("click", async (event) => {
     if (action === "auth-mode") {
       state.authMode = button.dataset.mode;
       setPage("auth");
+    } else if (action === "admin-login") {
+      if (isGitHubPages) {
+        window.location.assign("https://fareline-production.up.railway.app/");
+        return;
+      }
+      state.authMode = "login";
+      setPage("auth");
     } else if (action === "admin-tab") {
       state.adminTab = button.dataset.tab;
       await render();
@@ -849,7 +869,9 @@ async function initialize() {
     await loadLookups();
     setConnection(true);
   } catch (error) {
-    setConnection(false, "UI preview mode · To connect the MySQL database, follow the local XAMPP setup in README.md.");
+    setConnection(false, isGitHubPages
+      ? "GitHub Pages is a visual preview. Open live Fareline for database, passenger-account, and Admin Desk access."
+      : "The database connection is unavailable. Check the PHP/MySQL service and try again.");
     console.info("Fareline API is not available on this host:", error.message);
   }
   renderAccount();

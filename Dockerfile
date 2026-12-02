@@ -9,19 +9,22 @@ RUN apt-get update \
 
 # Only the public directory is exposed by Apache. Application code, SQL and
 # uploaded evidence remain outside the document root.
-# PHP's Apache image requires prefork. Disable alternative MPMs and assert that
-# exactly one MPM is loaded so an invalid image fails during build, not startup.
+# PHP's Apache image requires prefork. Disable every other enabled MPM before
+# enabling prefork, then assert the final Apache module list during the build.
 RUN sed -ri 's!/var/www/html!/var/www/html/public!g' \
       /etc/apache2/sites-available/*.conf /etc/apache2/apache2.conf \
     && printf '<Directory /var/www/html/public>\nOptions -Indexes\nAllowOverride None\nRequire all granted\n</Directory>\n' \
       > /etc/apache2/conf-available/fareline.conf \
     && a2enconf fareline \
-    && for module in mpm_event mpm_worker; do \
-         if [ -e "/etc/apache2/mods-enabled/${module}.load" ]; then a2dismod "$module"; fi; \
+    && for module_file in /etc/apache2/mods-enabled/mpm_*.load; do \
+         [ -e "$module_file" ] || continue; \
+         module="${module_file##*/}"; \
+         module="${module%.load}"; \
+         if [ "$module" != "mpm_prefork" ]; then a2dismod "$module"; fi; \
        done \
     && a2enmod mpm_prefork headers \
     && mpm_count="$(apachectl -M 2>/dev/null | grep -Ec 'mpm_[[:alnum:]_]+_module' || true)" \
-    && if [ "$mpm_count" -ne 1 ]; then echo "Expected exactly one Apache MPM; found $mpm_count" >&2; exit 1; fi
+    && if [ "$mpm_count" -ne 1 ]; then echo "Expected exactly one Apache MPM; found $mpm_count" >&2; apachectl -M; exit 1; fi
 
 COPY docker/php.ini /usr/local/etc/php/conf.d/fareline.ini
 COPY . /var/www/html/

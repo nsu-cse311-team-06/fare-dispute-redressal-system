@@ -6,40 +6,56 @@ mkdir -p "$UPLOAD_DIR"
 chown www-data:www-data "$UPLOAD_DIR"
 chmod 0750 "$UPLOAD_DIR"
 
-# Safe first-install bootstrap. The approved SQL begins with DROP DATABASE,
-# so it is only ever executed when the target DB is absent or has zero tables.
-# Existing complete schemas are preserved; partial schemas fail closed.
+# Use the app's MySQL service credentials by default. MYSQL_PWD keeps the
+# password out of the mysql process argument list.
 if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   DB_ADMIN_USER="${DB_ADMIN_USER:-$DB_USER}"
   DB_ADMIN_PASSWORD="${DB_ADMIN_PASSWORD:-${DB_PASSWORD:-}}"
-  attempt=0
 
-  until mysql --protocol=TCP --connect-timeout=5 -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" --password="$DB_ADMIN_PASSWORD" -Nse "SELECT 1" >/dev/null 2>&1; do
+  mysql_admin() {
+    MYSQL_PWD="$DB_ADMIN_PASSWORD" mysql --protocol=TCP --connect-timeout=5 \
+      -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" "$@"
+  }
+
+  attempt=0
+  connection_error=""
+  until connection_output="$(mysql_admin -Nse "SELECT 1" 2>&1)"; do
+    connection_error="$connection_output"
     attempt=$((attempt + 1))
     if [ "$attempt" -ge 24 ]; then
-      echo "ERROR: MySQL readiness/authentication failed after 120 seconds. Check Railway DB_HOST/PORT and DB_ADMIN credentials; no schema SQL was executed." >&2
+      echo "ERROR: MySQL connection/authentication failed after 120 seconds for $DB_ADMIN_USER@$DB_HOST:${DB_PORT:-3306}. Last error: $connection_error. No schema SQL was executed." >&2
       exit 1
     fi
-    echo "Waiting for MySQL/admin authentication ($attempt/24)..."
+    echo "Waiting for MySQL connection/authentication ($attempt/24). Last error: $connection_error"
     sleep 5
   done
+  echo "MySQL connection authenticated as $DB_ADMIN_USER@$DB_HOST:${DB_PORT:-3306}."
 
-  db_exists="$(mysql --protocol=TCP -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" --password="$DB_ADMIN_PASSWORD" -Nse "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '${DB_NAME}'")"
+  db_exists="$(mysql_admin -Nse "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '$DB_NAME'")"
   if [ "$db_exists" = "0" ]; then
     echo "Database $DB_NAME is absent; performing the one-time initial import."
-    mysql --protocol=TCP -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" --password="$DB_ADMIN_PASSWORD" < /var/www/html/fare_dispute_redressal.sql
+    mysql_admin < /var/www/html/fare_dispute_redressal.sql
     echo "Initial FareCare schema import completed."
   else
-    actual_tables="$(mysql --protocol=TCP -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" --password="$DB_ADMIN_PASSWORD" -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${DB_NAME}' AND table_type = 'BASE TABLE'")"
-    expected_tables="$(mysql --protocol=TCP -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" --password="$DB_ADMIN_PASSWORD" -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${DB_NAME}' AND table_type = 'BASE TABLE' AND table_name IN ('USER','BUS_OPERATOR','BUS','ROUTE','STOP','ROUTE_STOP','FARE','COMPLAINT','COMPLAINT_PHOTO','COMPLAINT_REVIEW')")"
-    if [ "$actual_tables" = "10" ] && [ "$expected_tables" = "10" ]; then
-      echo "Existing approved 10-table FareCare schema detected. Preserving data; no import or migration executed."
-    elif [ "$actual_tables" = "0" ]; then
-      echo "Database $DB_NAME exists but is empty; performing the one-time initial import."
-      mysql --protocol=TCP -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" --password="$DB_ADMIN_PASSWORD" < /var/www/html/fare_dispute_redressal.sql
+    actual_tables="$(mysql_admin -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DB_NAME' AND table_type = 'BASE TABLE'")"
+    expected_tables="$(mysql_admin -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DB_NAME' AND table_type = 'BASE TABLE' AND table_name IN ('USER','BUS_OPERATOR','BUS','ROUTE','STOP','ROUTE_STOP','FARE','COMPLAINT','COMPLAINT_PHOTO','COMPLAINT_REVIEW')")"
+    actual_views="$(mysql_admin -Nse "SELECT COUNT(*) FROM information_schema.views WHERE table_schema = '$DB_NAME'")"
+    expected_views="$(mysql_admin -Nse "SELECT COUNT(*) FROM information_schema.views WHERE table_schema = '$DB_NAME' AND table_name IN ('v_complaint_details','v_operator_complaints','v_route_disputes','v_current_fares')")"
+    actual_triggers="$(mysql_admin -Nse "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = '$DB_NAME'")"
+    expected_triggers="$(mysql_admin -Nse "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = '$DB_NAME' AND trigger_name IN ('trg_fare_bi','trg_fare_bu','trg_complaint_bi','trg_complaint_bu','trg_review_bi','trg_review_bu','trg_review_ai')")"
+    expected_indexes="$(mysql_admin -Nse "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema = '$DB_NAME' AND index_name IN ('idx_complaint_status','idx_complaint_passenger','idx_complaint_bus','idx_complaint_fare','idx_fare_lookup','idx_review_complaint')")"
+
+    if [ "$actual_tables" = "10" ] && [ "$expected_tables" = "10" ] \
+      && [ "$actual_views" = "4" ] && [ "$expected_views" = "4" ] \
+      && [ "$actual_triggers" = "7" ] && [ "$expected_triggers" = "7" ] \
+      && [ "$expected_indexes" = "6" ]; then
+      echo "Complete approved FareCare schema detected (10 tables, 4 views, 6 named indexes, 7 triggers). Preserving all data; no import or migration executed."
+    elif [ "$actual_tables" = "0" ] && [ "$actual_views" = "0" ] && [ "$actual_triggers" = "0" ]; then
+      echo "Database $DB_NAME exists but contains no schema objects; performing the one-time initial import."
+      mysql_admin < /var/www/html/fare_dispute_redressal.sql
       echo "Initial FareCare schema import completed."
     else
-      echo "ERROR: Database $DB_NAME has an unexpected/partial schema ($actual_tables base tables; $expected_tables expected tables matched). Refusing to execute destructive SQL." >&2
+      echo "ERROR: Database $DB_NAME has an unexpected/partial schema. Tables $actual_tables/$expected_tables, views $actual_views/$expected_views, triggers $actual_triggers/$expected_triggers, named indexes $expected_indexes/6. Refusing to execute destructive SQL." >&2
       exit 1
     fi
   fi

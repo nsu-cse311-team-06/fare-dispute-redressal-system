@@ -61,4 +61,16 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   fi
 fi
 
+# Normalize Apache modules at startup so only the PHP-compatible prefork MPM is loaded.
+for module_file in /etc/apache2/mods-enabled/mpm_*.load; do
+  [ -e "$module_file" ] || continue
+  module="${module_file##*/}"
+  module="${module%.load}"
+  if [ "$module" != "mpm_prefork" ]; then
+    a2dismod "$module"
+  fi
+done
+a2enmod mpm_prefork
+apachectl -t
+
 exec "$@"

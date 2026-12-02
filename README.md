@@ -26,11 +26,11 @@ The project now includes **Fareline**, a responsive PHP/MySQL application built 
 - Passengers can create an account, look up current fares, file and edit their complaints, attach ticket photos, and track a case using its tracking number and filing email.
 - Administrators can review complaints, preserve decision history, and create, view, update, and delete routes, route-stop sequences, stops, operators, buses, and fares.
 - Complaint forms, tracking numbers, status updates, analytics, and fare rules use the MySQL database and existing database triggers/views. They are not hardcoded demo records.
-- GitHub Pages hosts a static visual preview only; it cannot run PHP or connect directly to MySQL. The full CRUD application is deployed separately on Railway using PHP/Apache and MySQL 8. Use **Open live Fareline** or **Admin sign-in** on Pages for database-backed access.
+- GitHub Pages hosts a static visual preview only; it cannot run PHP or connect directly to MySQL. The full CRUD application is deployed separately on Railway using PHP/Apache and MySQL 8. Use **Open live Fareline** on Pages for database-backed access, then use the same **Sign in** form for passenger and administrator accounts.
 
 ### Administrator and concurrent user access
 
-- On the live Railway app, select **Admin sign-in** (or **Sign in**). Both use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. The Pages preview's **Admin sign-in** shortcut opens the Railway app because static Pages cannot authenticate users. Public passenger registration cannot create administrator accounts.
+- On the live Railway app, select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. On Pages, use **Open live Fareline** to reach the Railway app because static Pages cannot authenticate users. Public passenger registration cannot create administrator accounts.
 - There is no shared/default administrator password. To create or reset an administrator on Railway, connect to the Fareline service with `railway ssh --project <project-id> --environment production --service <service-id>`, then run `php scripts/create-admin.php` from `/var/www/html`. The script prompts for the account details; do not put the password in Git or a command.
 - Separate users have independent login sessions and can use the app concurrently. The production database currently has no route, stop, bus, or fare records, so an administrator must enter the approved transport data before fare lookup and complaint filing can use it. The home fare card now shows database-backed data instead of a fabricated sample.
 

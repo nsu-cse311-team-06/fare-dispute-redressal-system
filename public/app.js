@@ -171,7 +171,6 @@ function renderAccount() {
   button.textContent = state.user ? "Sign out" : "Sign in";
   document.querySelectorAll(".signed-in-only").forEach((item) => { item.hidden = !state.user; });
   document.querySelectorAll(".admin-only").forEach((item) => { item.hidden = state.user?.role !== "Admin"; });
-  document.querySelectorAll(".admin-login").forEach((item) => { item.hidden = state.user?.role === "Admin"; });
 }
 
 function setConnection(connected, message = "") {
@@ -661,13 +660,6 @@ document.addEventListener("click", async (event) => {
   try {
     if (action === "auth-mode") {
       state.authMode = button.dataset.mode;
-      setPage("auth");
-    } else if (action === "admin-login") {
-      if (isGitHubPages) {
-        window.location.assign("https://fareline-production.up.railway.app/");
-        return;
-      }
-      state.authMode = "login";
       setPage("auth");
     } else if (action === "admin-tab") {
       state.adminTab = button.dataset.tab;

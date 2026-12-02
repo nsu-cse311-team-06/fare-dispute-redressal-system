@@ -8,6 +8,15 @@
 
 A relational database system for approved public-transport fare lookup, passenger overcharge complaints, complaint tracking, administrator review, and transport data analytics.
 
+<p align="center">
+  <a href="https://fareline-production.up.railway.app/">
+    <img src="https://img.shields.io/badge/OPEN%20THE%20LIVE%20FARELINE%20APP-LAUNCH%20NOW%20%E2%86%97-0C725E?style=for-the-badge&labelColor=102F2D" alt="Launch the live Fareline app" />
+  </a>
+  <a href="https://nsu-cse311-team-06.github.io/fare-dispute-redressal-system/">
+    <img src="https://img.shields.io/badge/OPEN%20THE%20GITHUB%20PAGES%20PREVIEW-VIEW%20UI%20%E2%86%97-59636E?style=for-the-badge&labelColor=343A40" alt="View the Fareline GitHub Pages preview" />
+  </a>
+</p>
+
 ---
 
 ## 🖥️ Working Web Interface
@@ -53,7 +62,7 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 - The `Fareline` service builds from the repository's root `Dockerfile` and deploys from `main`.
 - The `MySQL` service and PHP app run in Railway's Singapore region and communicate over Railway's private network.
 - Complaint evidence is stored in a persistent volume mounted at `/var/www/html/storage/uploads`, outside the public document root.
-- The container waits for MySQL on startup. On a new, empty database only, it imports `fare_dispute_redressal.sql`. It checks for the core `USER` table first, so later restarts and deployments do not re-import the script or erase existing data.
+- The container waits for MySQL on startup. It imports the approved `fare_dispute_redressal.sql` only when the target database is absent or empty. If it finds the complete approved set of 10 base tables, it preserves all records and skips import. If it finds a partial or unexpected base-table set, startup fails closed without executing the destructive SQL.
 - The app's `/health` endpoint checks database connectivity. Database credentials are injected through Railway references and are not stored in Git.
 - Pushes to `main` trigger Railway deployments automatically. GitHub Pages continues to publish a separate static UI preview; it does not run the PHP API.
 

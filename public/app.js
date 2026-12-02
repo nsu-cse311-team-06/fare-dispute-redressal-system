@@ -199,7 +199,6 @@ function homePage() {
           <div class="ticket-amount">৳40</div>
           <div class="ticket-route"><span></span><strong>Mirpur-10</strong><span>to Motijheel</span></div>
         </div>
-        <div class="hero-note">Clear fares. Fair outcomes.</div>
       </div>
     </section>
     <div class="section-heading">

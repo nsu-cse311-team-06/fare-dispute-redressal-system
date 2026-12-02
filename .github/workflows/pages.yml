@@ -29,6 +29,22 @@ jobs:
           mkdir -p _site
           cp public/index.html public/app.js public/styles.css _site/
 
+      - name: Add a prominent live-app button
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          index = Path("_site/index.html")
+          html = index.read_text(encoding="utf-8")
+          marker = '      <div class="account-area" id="accountArea">'
+          button = '        <a class="button button-dark pages-live-cta" href="https://fareline-production.up.railway.app/" target="_blank" rel="noopener noreferrer">Open live Fareline ↗</a>'
+          if marker not in html:
+              raise SystemExit("Could not find the account area in the Pages index.")
+          if 'href="https://fareline-production.up.railway.app/"' not in html:
+              html = html.replace(marker, marker + "\n" + button, 1)
+              index.write_text(html, encoding="utf-8")
+          PY
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

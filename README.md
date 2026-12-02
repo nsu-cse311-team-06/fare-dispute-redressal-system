@@ -10,6 +10,43 @@ A relational database system for approved public-transport fare lookup, passenge
 
 ---
 
+## 🖥️ Working Web Interface
+
+The project now includes **Fareline**, a responsive PHP/MySQL application built around the approved proposal and database schema.
+
+- Passengers can create an account, look up current fares, file and edit their complaints, attach ticket photos, and track a case using its tracking number and filing email.
+- Administrators can review complaints, preserve decision history, and create, view, update, and delete routes, route-stop sequences, stops, operators, buses, and fares.
+- Complaint forms, tracking numbers, status updates, analytics, and fare rules use the MySQL database and existing database triggers/views. They are not hardcoded demo records.
+- GitHub Pages hosts a static visual preview only. GitHub Pages cannot execute PHP or connect to a local MySQL database, so use the local XAMPP server for the full CRUD demonstration.
+
+### Run the database-backed demo locally
+
+1. Install XAMPP with MySQL/MariaDB and PHP 8.1+; start **MySQL** in the XAMPP Control Panel.
+2. Import `fare_dispute_redressal.sql` using phpMyAdmin or the command-line instructions below. **The SQL file drops and recreates `fare_dispute_db`; back it up before re-importing.**
+3. From the repository directory, start the PHP server in PowerShell:
+
+   ```powershell
+   & "C:\xampp\php\php.exe" -S 127.0.0.1:8000 -t public
+   ```
+
+   Open [http://127.0.0.1:8000](http://127.0.0.1:8000). If MySQL uses another port or credentials, set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` in the same PowerShell window before starting PHP. Defaults are `127.0.0.1:3306`, database `fare_dispute_db`, user `root`, and an empty password.
+4. Create a passenger account on the site. To create or promote an administrator, open a second PowerShell window in the repository directory and run:
+
+   ```powershell
+   & "C:\xampp\php\php.exe" scripts/create-admin.php
+   ```
+
+   The command prompts for the administrator's name, email, and password. If MySQL uses non-default credentials, set the same `DB_*` environment variables in that window first.
+5. Demonstrate passenger sign-up, fare lookup, complaint create/edit/delete, optional evidence upload, and tracking. Sign in as an administrator to demonstrate review history, status synchronization, analytics, and the master-data CRUD screens.
+
+Uploaded evidence is kept outside the public web directory and only the complaint owner or an administrator can view or remove it. The sample SQL users contain placeholder password hashes and cannot be used to sign in until an administrator account is set up.
+
+The Pages workflow publishes `public/index.html`, `public/app.js`, and `public/styles.css` as a static preview when changes reach `main`. The local PHP API is intentionally excluded from the Pages artifact.
+
+**Static UI preview:** [Fareline on GitHub Pages](https://nsu-cse311-team-06.github.io/fare-dispute-redressal-system/)
+
+---
+
 ## 📄 Project Documentation
 
 The following document contains the project's official approved Entity Relationship Diagram (ERD) and relational schema design:
@@ -458,6 +495,11 @@ The sample `password_hash` values are placeholders for demonstration and are not
 fare-dispute-redressal-system/
 ├── README.md
 ├── fare_dispute_redressal.sql
+├── public/                 # Responsive UI and PHP API endpoint
+├── src/                    # Database/session helpers
+├── scripts/                # Local administrator setup
+├── storage/uploads/        # Private complaint evidence (not committed)
+├── .github/workflows/      # GitHub Pages static UI preview
 └── docs/
     └── CSE311L_Team06_ERD_Schema_Design.pdf
 ```

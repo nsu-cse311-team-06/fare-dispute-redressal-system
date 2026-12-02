@@ -17,7 +17,7 @@ The project now includes **Fareline**, a responsive PHP/MySQL application built 
 - Passengers can create an account, look up current fares, file and edit their complaints, attach ticket photos, and track a case using its tracking number and filing email.
 - Administrators can review complaints, preserve decision history, and create, view, update, and delete routes, route-stop sequences, stops, operators, buses, and fares.
 - Complaint forms, tracking numbers, status updates, analytics, and fare rules use the MySQL database and existing database triggers/views. They are not hardcoded demo records.
-- GitHub Pages hosts a static visual preview only. GitHub Pages cannot execute PHP or connect to a local MySQL database, so use the local XAMPP server for the full CRUD demonstration.
+- GitHub Pages hosts a static visual preview only. The full CRUD application is deployed separately on Railway using PHP/Apache and MySQL 8. Use the Railway live URL for the hosted demonstration or XAMPP for local development.
 
 ### Run the database-backed demo locally
 
@@ -41,7 +41,23 @@ The project now includes **Fareline**, a responsive PHP/MySQL application built 
 
 Uploaded evidence is kept outside the public web directory and only the complaint owner or an administrator can view or remove it. The sample SQL users contain placeholder password hashes and cannot be used to sign in until an administrator account is set up.
 
-The Pages workflow publishes `public/index.html`, `public/app.js`, and `public/styles.css` as a static preview when changes reach `main`. The local PHP API is intentionally excluded from the Pages artifact.
+### Hosted deployment (Railway)
+
+The production deployment uses this architecture:
+
+```text
+Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
+                                      └──────→ Persistent evidence-upload volume
+```
+
+- The `Fareline` service builds from the repository's root `Dockerfile` and deploys from `main`.
+- The `MySQL` service and PHP app run in Railway's Singapore region and communicate over Railway's private network.
+- Complaint evidence is stored in a persistent volume mounted at `/var/www/html/storage/uploads`, outside the public document root.
+- The container waits for MySQL on startup. On a new, empty database only, it imports `fare_dispute_redressal.sql`. It checks for the core `USER` table first, so later restarts and deployments do not re-import the script or erase existing data.
+- The app's `/health` endpoint checks database connectivity. Database credentials are injected through Railway references and are not stored in Git.
+- Pushes to `main` trigger Railway deployments automatically. GitHub Pages continues to publish a separate static UI preview; it does not run the PHP API.
+
+**Local development:** Follow the XAMPP steps above. The Dockerfile and Railway startup script are for the hosted deployment.
 
 **Static UI preview:** [Fareline on GitHub Pages](https://nsu-cse311-team-06.github.io/fare-dispute-redressal-system/)
 

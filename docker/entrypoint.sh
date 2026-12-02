@@ -6,35 +6,42 @@ mkdir -p "$UPLOAD_DIR"
 chown www-data:www-data "$UPLOAD_DIR"
 chmod 0750 "$UPLOAD_DIR"
 
-# Wait for Railway's private MySQL service before booting Apache.
+# Safe first-install bootstrap. The approved SQL begins with DROP DATABASE,
+# so it is only ever executed when the target DB is absent or has zero tables.
+# Existing complete schemas are preserved; partial schemas fail closed.
 if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
+  DB_ADMIN_USER="${DB_ADMIN_USER:-$DB_USER}"
+  DB_ADMIN_PASSWORD="${DB_ADMIN_PASSWORD:-${DB_PASSWORD:-}}"
   attempt=0
-  until mysql --connect-timeout=5 -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_USER" -p"$DB_PASSWORD" -Nse "SELECT 1" >/dev/null 2>&1; do
+
+  until mysql --protocol=TCP --connect-timeout=5 -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" --password="$DB_ADMIN_PASSWORD" -Nse "SELECT 1" >/dev/null 2>&1; do
     attempt=$((attempt + 1))
-    if [ "$attempt" -ge 60 ]; then
-      echo "MySQL did not become available after 5 minutes." >&2
+    if [ "$attempt" -ge 24 ]; then
+      echo "ERROR: MySQL readiness/authentication failed after 120 seconds. Check Railway DB_HOST/PORT and DB_ADMIN credentials; no schema SQL was executed." >&2
       exit 1
     fi
-    echo "Waiting for MySQL ($attempt/60)..."
+    echo "Waiting for MySQL/admin authentication ($attempt/24)..."
     sleep 5
   done
 
-  # A separate metadata schema records the one-time import. If an import fails
-  # before its marker is written, the next boot safely retries from a clean DB.
-  # The project schema is never re-imported after the marker has been committed.
-  schema_installed="$(mysql -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_USER" -p"$DB_PASSWORD" -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'fareline_internal' AND table_name = 'schema_installations' AND table_type = 'BASE TABLE'" 2>/dev/null || true)"
-  migration_complete="0"
-  if [ "$schema_installed" = "1" ]; then
-    migration_complete="$(mysql -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_USER" -p"$DB_PASSWORD" -Nse "SELECT COUNT(*) FROM fareline_internal.schema_installations WHERE schema_version = 1" 2>/dev/null || true)"
-  fi
-
-  if [ "$migration_complete" != "1" ]; then
-    echo "Installing initial Fareline database schema..."
-    mysql -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_USER" -p"$DB_PASSWORD" < /var/www/html/fare_dispute_redressal.sql
-    mysql -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_USER" -p"$DB_PASSWORD" -e "CREATE DATABASE IF NOT EXISTS fareline_internal; CREATE TABLE IF NOT EXISTS fareline_internal.schema_installations (schema_version INT PRIMARY KEY, installed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP); INSERT IGNORE INTO fareline_internal.schema_installations (schema_version) VALUES (1)"
-    echo "Initial Fareline database schema installed."
+  db_exists="$(mysql --protocol=TCP -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" --password="$DB_ADMIN_PASSWORD" -Nse "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '${DB_NAME}'")"
+  if [ "$db_exists" = "0" ]; then
+    echo "Database $DB_NAME is absent; performing the one-time initial import."
+    mysql --protocol=TCP -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" --password="$DB_ADMIN_PASSWORD" < /var/www/html/fare_dispute_redressal.sql
+    echo "Initial FareCare schema import completed."
   else
-    echo "Fareline schema version 1 is already installed; preserving existing data."
+    actual_tables="$(mysql --protocol=TCP -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" --password="$DB_ADMIN_PASSWORD" -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${DB_NAME}' AND table_type = 'BASE TABLE'")"
+    expected_tables="$(mysql --protocol=TCP -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" --password="$DB_ADMIN_PASSWORD" -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${DB_NAME}' AND table_type = 'BASE TABLE' AND table_name IN ('USER','BUS_OPERATOR','BUS','ROUTE','STOP','ROUTE_STOP','FARE','COMPLAINT','COMPLAINT_PHOTO','COMPLAINT_REVIEW')")"
+    if [ "$actual_tables" = "10" ] && [ "$expected_tables" = "10" ]; then
+      echo "Existing approved 10-table FareCare schema detected. Preserving data; no import or migration executed."
+    elif [ "$actual_tables" = "0" ]; then
+      echo "Database $DB_NAME exists but is empty; performing the one-time initial import."
+      mysql --protocol=TCP -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" --password="$DB_ADMIN_PASSWORD" < /var/www/html/fare_dispute_redressal.sql
+      echo "Initial FareCare schema import completed."
+    else
+      echo "ERROR: Database $DB_NAME has an unexpected/partial schema ($actual_tables base tables; $expected_tables expected tables matched). Refusing to execute destructive SQL." >&2
+      exit 1
+    fi
   fi
 fi
 

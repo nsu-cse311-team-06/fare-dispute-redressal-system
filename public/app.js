@@ -280,12 +280,19 @@ function selectOptions(items, valueKey, textKey, placeholder) {
 
 function fareLookupPage() {
   const routeId = $("#lookupRoute")?.value || "";
-  const routeFares = state.fares.filter((fare) => !routeId || String(fare.route_id) === routeId);
-  const origins = uniqueBy(routeFares, "from_stop_id", "boarding_stop");
-  const destinationId = $("#lookupFrom")?.value || "";
-  const destinations = uniqueBy(routeFares.filter((fare) => !destinationId || String(fare.from_stop_id) === destinationId), "to_stop_id", "destination_stop");
+  const routeSequence = state.routeStops
+    .filter((stop) => String(stop.route_id) === routeId)
+    .sort((a, b) => Number(a.stop_order) - Number(b.stop_order));
+  const origins = uniqueBy(routeSequence, "stop_id", "stop_name");
+  const boardingId = $("#lookupFrom")?.value || "";
+  const boarding = routeSequence.find((stop) => String(stop.stop_id) === boardingId);
+  const destinations = uniqueBy(
+    boarding ? routeSequence.filter((stop) => Number(stop.stop_order) > Number(boarding.stop_order)) : [],
+    "stop_id",
+    "stop_name",
+  );
   return `
-    ${pageHead("Fare lookup", "Know the fare before you ride.", "Choose a route and stop pair to see the approved fare for your journey date.")}
+    ${pageHead("Fare lookup", "Know the fare before you ride.", "Choose a route, then select a boarding stop and a later destination on that same route.")}
     <div class="lookup-layout">
       <section class="panel">
         <h2>Find an approved fare</h2>
@@ -294,20 +301,21 @@ function fareLookupPage() {
             <select id="lookupRoute" name="route_id" required>${selectOptions(state.routes, "route_id", "route_name", "Choose a route")}</select>
           </label>
           <label class="field">Boarding stop
-            <select id="lookupFrom" name="from_stop_id" required>${selectOptions(origins, "id", "name", "Choose a stop")}</select>
+            <select id="lookupFrom" name="from_stop_id" required>${selectOptions(origins, "id", "name", "Choose a route first")}</select>
           </label>
           <label class="field">Destination stop
-            <select id="lookupTo" name="to_stop_id" required>${selectOptions(destinations, "id", "name", "Choose a stop")}</select>
+            <select id="lookupTo" name="to_stop_id" required>${selectOptions(destinations, "id", "name", "Choose boarding stop first")}</select>
           </label>
           <label class="field span-2">Journey date
             <input name="journey_date" type="date" value="${localDate()}" required>
           </label>
           <div class="form-actions"><button class="button" type="submit">Show approved fare</button></div>
+          <p class="form-hint span-2">Only stops on the selected route are shown. Destination choices are restricted to stops after your boarding point.</p>
         </form>
       </section>
       <section class="panel lookup-result" id="lookupResult" aria-live="polite">
         <p class="eyebrow eyebrow-dark">Your fare</p><h2>Ready when you are</h2>
-        <p class="muted">Pick your route and both stops to see the approved amount.</p>
+        <p class="muted">Choose your route and both stops to check the fare register.</p>
       </section>
     </div>
     <section class="panel" style="margin-top:18px">
@@ -843,18 +851,22 @@ document.addEventListener("submit", async (event) => {
 
 document.addEventListener("change", (event) => {
   if (event.target.id === "lookupRoute" || event.target.id === "lookupFrom") {
-    const oldFrom = $("#lookupFrom")?.value || "";
+    const oldFrom = event.target.id === "lookupFrom" ? event.target.value : "";
     const oldTo = $("#lookupTo")?.value || "";
-    const routeFares = state.fares.filter((fare) => !$("#lookupRoute").value || String(fare.route_id) === $("#lookupRoute").value);
-    const origins = uniqueBy(routeFares, "from_stop_id", "boarding_stop");
-    $("#lookupFrom").innerHTML = selectOptions(origins, "id", "name", "Choose a stop");
+    const routeId = $("#lookupRoute")?.value || "";
+    const routeSequence = state.routeStops
+      .filter((stop) => String(stop.route_id) === routeId)
+      .sort((a, b) => Number(a.stop_order) - Number(b.stop_order));
+    const origins = uniqueBy(routeSequence, "stop_id", "stop_name");
+    $("#lookupFrom").innerHTML = selectOptions(origins, "id", "name", "Choose a boarding stop");
     if (origins.some((stop) => String(stop.id) === oldFrom)) $("#lookupFrom").value = oldFrom;
+    const boarding = routeSequence.find((stop) => String(stop.stop_id) === $("#lookupFrom").value);
     const destinations = uniqueBy(
-      routeFares.filter((fare) => !$("#lookupFrom").value || String(fare.from_stop_id) === $("#lookupFrom").value),
-      "to_stop_id",
-      "destination_stop",
+      boarding ? routeSequence.filter((stop) => Number(stop.stop_order) > Number(boarding.stop_order)) : [],
+      "stop_id",
+      "stop_name",
     );
-    $("#lookupTo").innerHTML = selectOptions(destinations, "id", "name", "Choose a stop");
+    $("#lookupTo").innerHTML = selectOptions(destinations, "id", "name", "Choose a later destination");
     if (destinations.some((stop) => String(stop.id) === oldTo)) $("#lookupTo").value = oldTo;
   }
 });

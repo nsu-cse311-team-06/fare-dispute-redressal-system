@@ -82,9 +82,14 @@ JOIN COMPLAINT c ON c.complaint_id = cr.complaint_id
 JOIN `USER` u ON u.user_id = cr.admin_id
 ORDER BY cr.review_id;
 
--- Expected initial counts after successful route-catalogue import:
+-- Expected initial counts after the curated route migration:
 -- USER 0 (then genuine registrations), BUS_OPERATOR 0, BUS 0,
--- ROUTE 146, STOP 337, ROUTE_STOP 2,973, FARE 0,
+-- ROUTE 50, STOP 197, ROUTE_STOP 1,080, FARE 0,
 -- COMPLAINT 0, COMPLAINT_PHOTO 0, COMPLAINT_REVIEW 0.
 -- Route rows are public/community listings, not BRTA-certified permits.
 -- Do not insert fabricated licence numbers, vehicle registrations, fares, or complaints.
+SELECT r.route_name, r.origin, r.destination, COUNT(rs.stop_id) AS stop_count
+FROM ROUTE r
+JOIN ROUTE_STOP rs ON rs.route_id = r.route_id
+GROUP BY r.route_id, r.route_name, r.origin, r.destination
+ORDER BY r.route_name;

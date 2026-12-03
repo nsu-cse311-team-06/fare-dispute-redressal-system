@@ -97,7 +97,7 @@ try {
     if ($method === 'GET' && $segments === ['route-stops']) {
         $pdo = database();
         $rows = $pdo->query(
-            'SELECT r.route_id, r.route_name, rs.stop_order, s.stop_name
+            'SELECT r.route_id, r.route_name, rs.stop_order, s.stop_id, s.stop_name
              FROM ROUTE_STOP rs
              JOIN ROUTE r ON r.route_id = rs.route_id
              JOIN STOP s ON s.stop_id = rs.stop_id
@@ -156,6 +156,17 @@ try {
             throw new InvalidArgumentException('Choose two different stops.');
         }
         $pdo = database();
+        $sequence = $pdo->prepare(
+            'SELECT boarding.stop_order AS boarding_order, destination.stop_order AS destination_order
+             FROM ROUTE_STOP boarding
+             JOIN ROUTE_STOP destination ON destination.route_id = boarding.route_id
+             WHERE boarding.route_id = ? AND boarding.stop_id = ? AND destination.stop_id = ?'
+        );
+        $sequence->execute([$routeId, $fromStopId, $toStopId]);
+        $orderedStops = $sequence->fetch();
+        if (!$orderedStops || (int) $orderedStops['destination_order'] <= (int) $orderedStops['boarding_order']) {
+            throw new InvalidArgumentException('Choose a destination stop that comes after the boarding stop on this route.');
+        }
         $statement = $pdo->prepare(
             'SELECT f.fare_id, r.route_name, sf.stop_name AS boarding_stop,
                     st.stop_name AS destination_stop, f.approved_fare, f.effective_from, f.effective_to

@@ -98,12 +98,20 @@ function money(value) {
   return `৳${Number(value || 0).toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function routeLabel(route, includeReference = true) {
+function routeLabel(route) {
   const origin = String(route.origin || "").trim();
   const destination = String(route.destination || "").trim();
-  const corridor = origin && destination ? `${origin} → ${destination}` : String(route.route_name || "Unnamed route");
-  const reference = String(route.route_name || "").match(/^\s*(A-\d{2,4})\s+No\./i)?.[1];
-  return includeReference && reference ? `${corridor} · Listing ref ${reference}` : corridor;
+  const routeName = String(route.route_name || "").trim()
+    .replace(/^\s*A-\d{2,4}\s+No\.\s*/i, "")
+    .replace(/\s*\[source\s+\d+\]\s*$/i, "")
+    .replace(/\s*\([^)]*(?:\d|n\/a)[^)]*\)\s*$/i, "");
+  if (!origin || !destination) return routeName || "Unnamed route";
+  const normalizedName = routeName.toLowerCase();
+  const originName = origin.split("(")[0].trim().toLowerCase();
+  if (normalizedName.includes(originName) && normalizedName.includes(destination.toLowerCase())) {
+    return routeName;
+  }
+  return routeName ? `${routeName} | ${origin} \u2192 ${destination}` : `${origin} \u2192 ${destination}`;
 }
 
 function localDate() {
@@ -212,19 +220,19 @@ function homePage() {
   });
   const fallbackRoutes = [
     {
-      route_name: "13 No (source 1)",
+      route_name: "13 No",
       origin: "mohammadpur",
       destination: "ajimpur",
       sequence: "mohammadpur → shankar → star kabab → dhanmondi 15 → jigatola → city college → new market → nilkhet → ajimpur",
     },
     {
-      route_name: "6 No (source 2)",
+      route_name: "6 No",
       origin: "kamalapur",
       destination: "natun bazar",
       sequence: "kamalapur → motijheel → gulistan → gpo → paltan → kakrail → shantinagar → malibagh mor → mouchak → moghbazar → bangla motor → kawran bazar → farmgate → jahangir gate → mohakhali → wireless mor → gulshan 1 → gulshan 2 → natun bazar",
     },
     {
-      route_name: "Achim Paribahan (A-314) (source 5)",
+      route_name: "Achim Paribahan",
       origin: "gabtoli",
       destination: "demra staff quarter",
       sequence: "gabtoli → technical → ansar camp → mirpur 1 → sony hall → mirpur 2 → mirpur 10 → mirpur 11 → purobi → kalshi → ecb square → mes → shewra → kuril bishwa road → bashundhara → nadda → natun bazar → bashtola → shahjadpur → uttar badda bazar → badda → madhya badda → merul → rampura bridge → banasree → demra staff quarter",
@@ -233,9 +241,7 @@ function homePage() {
   const visibleRoutes = liveLoaded ? state.routes.slice(0, 12) : fallbackRoutes;
   const routeRows = visibleRoutes.map((route) => {
     const sequence = route.sequence || (routeStopMap.get(Number(route.route_id)) || []).join(" → ");
-    const reference = String(route.route_name || "").match(/^\s*(A-\d{2,4})\s+No\./i)?.[1];
-    return '<tr><td><strong>' + escapeHtml(routeLabel(route, false)) + '</strong></td>' +
-      '<td>' + escapeHtml(reference ? reference : "Not listed") + '</td>' +
+    return '<tr><td><strong>' + escapeHtml(routeLabel(route)) + '</strong></td>' +
       '<td>' + escapeHtml(sequence || "Stop sequence not returned by API") + '</td></tr>';
   }).join("");
   const fareMessage = state.fares.length
@@ -266,11 +272,11 @@ function homePage() {
     '</section>',
     '<section class="panel" style="margin-top:18px">',
       '<div class="section-heading"><div><p class="eyebrow eyebrow-dark">Dhaka route catalogue</p><h2>Routes and their stop sequences</h2></div><span class="form-hint">' + (liveLoaded ? "Live database" : "Source snapshot") + '</span></div>',
-      '<p class="muted">Showing ' + Math.min(visibleRoutes.length, 12) + ' of ' + routeCount + ' route listings. Passenger-facing names lead with the journey endpoints; source listing references are secondary. The admin Route stops table contains the full ordered sequence for every route.</p>',
-      '<div class="table-wrap"><table><thead><tr><th>Journey</th><th>Listing reference</th><th>Ordered stops</th></tr></thead><tbody>',
+      '<p class="muted">Showing ' + Math.min(visibleRoutes.length, 12) + ' of ' + routeCount + ' route listings. Only the journey and ordered stops are shown. The admin Route stops table contains the full ordered sequence for every route.</p>',
+      '<div class="table-wrap"><table><thead><tr><th>Journey</th><th>Ordered stops</th></tr></thead><tbody>',
         routeRows,
       '</tbody></table></div>',
-      '<p class="form-hint">Sources: public Dhaka bus-service listings and BRTA fare-chart route data. Community listings are not route permits or proof of current operation. Operator directory references and internal fleet IDs are shown where official licence and registration numbers are not published. Segment fares are calculated from chart distances and the published city-bus rate, not copied as individually printed stop-pair fares.</p>',
+      '<p class="form-hint">Sources: public Dhaka bus-service listings and BRTA fare-chart route data. Community listings are not route permits or proof of current operation. Segment fares are calculated from chart distances and the published city-bus rate, not copied as individually printed stop-pair fares.</p>',
       '<p class="form-hint">' + escapeHtml(fareMessage) + '</p>',
     '</section>',
     '<section class="callout"><div><h3>Report a fare dispute</h3><p>Passenger complaints and evidence must be submitted by the people involved.</p></div><button class="button button-dark" data-page="file">File a dispute</button></section>',

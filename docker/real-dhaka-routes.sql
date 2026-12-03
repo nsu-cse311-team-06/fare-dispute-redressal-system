@@ -29,7 +29,7 @@ WHERE NOT EXISTS (SELECT 1 FROM ROUTE WHERE route_name = 'Dhaka Nagar Paribahan:
 INSERT INTO STOP (stop_name, area)
 SELECT x.stop_name, x.area FROM (
  SELECT 'Mirpur 14' stop_name, 'Mirpur' area UNION ALL SELECT 'Kazipara','Mirpur'
- UNION ALL SELECT 'Shewrapara','Mirpur' UNION ALL SELECT 'Kakoli','Banani'
+ UNION ALL SELECT 'Sheorapara','Mirpur' UNION ALL SELECT 'Kakoli','Banani'
  UNION ALL SELECT 'Gulshan 2','Gulshan' UNION ALL SELECT 'Natun Bazar','Badda'
  UNION ALL SELECT 'Badda','Badda' UNION ALL SELECT 'Rampura','Rampura'
  UNION ALL SELECT 'Pallabi','Mirpur' UNION ALL SELECT 'Purobi','Mirpur'
@@ -45,7 +45,7 @@ SELECT r.route_id, s.stop_id, x.stop_order FROM (
  SELECT 'Best Transport (15): Mirpur 10 to Jatrabari' route_name,'Mirpur-10' stop_name,1 stop_order
  UNION ALL SELECT 'Best Transport (15): Mirpur 10 to Jatrabari','Mirpur 14',2
  UNION ALL SELECT 'Best Transport (15): Mirpur 10 to Jatrabari','Kazipara',3
- UNION ALL SELECT 'Best Transport (15): Mirpur 10 to Jatrabari','Shewrapara',4
+ UNION ALL SELECT 'Best Transport (15): Mirpur 10 to Jatrabari','Sheorapara',4
  UNION ALL SELECT 'Best Transport (15): Mirpur 10 to Jatrabari','Agargaon',5
  UNION ALL SELECT 'Best Transport (15): Mirpur 10 to Jatrabari','Farmgate',6
  UNION ALL SELECT 'Best Transport (15): Mirpur 10 to Jatrabari','Shahbag',7

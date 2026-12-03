@@ -5,3 +5,5 @@
 storage/uploads/*
 !storage/uploads/.gitkeep
 !storage/uploads/.htaccess
+scripts/route-map-page-cache/
+scripts/*.html

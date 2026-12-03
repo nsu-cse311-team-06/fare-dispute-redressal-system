@@ -122,7 +122,65 @@ The SQL file performs the operations in this order:
 
 The `operator_id` is captured automatically by the script. You do not need to make up an ID or edit the SQL.
 
-## Step 6 — Show the live Fareline application
+## Step 6: Verify that every route has a fare
+
+These are read-only queries. They confirm that the live database has a current fare for every ordered boarding/destination pair on each route.
+
+**A. Count the active fare pairs for each route**
+
+```sql
+SELECT r.route_name, COUNT(f.fare_id) AS active_fare_pairs
+FROM ROUTE r
+LEFT JOIN FARE f
+  ON f.route_id = r.route_id
+ AND f.effective_from <= CURDATE()
+ AND (f.effective_to IS NULL OR f.effective_to >= CURDATE())
+GROUP BY r.route_id, r.route_name
+ORDER BY r.route_name;
+```
+
+**B. Check for any downstream stop pair without a fare**
+
+```sql
+SELECT COUNT(*) AS missing_downstream_pairs
+FROM ROUTE_STOP a
+JOIN ROUTE_STOP b
+  ON b.route_id = a.route_id
+ AND b.stop_order > a.stop_order
+LEFT JOIN FARE f
+  ON f.route_id = a.route_id
+ AND f.from_stop_id = a.stop_id
+ AND f.to_stop_id = b.stop_id
+ AND f.effective_from <= CURDATE()
+ AND (f.effective_to IS NULL OR f.effective_to >= CURDATE())
+WHERE f.fare_id IS NULL;
+```
+
+The expected result for `missing_downstream_pairs` is **0**.
+
+**C. Check the Amin Bazar to College Gate calculation**
+
+```sql
+SELECT r.route_name,
+       sf.stop_name AS boarding_stop,
+       st.stop_name AS destination_stop,
+       f.distance_km,
+       f.rate_per_km,
+       f.approved_fare AS calculated_fare
+FROM FARE f
+JOIN ROUTE r ON r.route_id = f.route_id
+JOIN STOP sf ON sf.stop_id = f.from_stop_id
+JOIN STOP st ON st.stop_id = f.to_stop_id
+WHERE r.route_name = 'Al Madina Plus One: Nandan Park to Kamalapur'
+  AND sf.stop_name = 'Amin Bazar'
+  AND st.stop_name = 'College Gate'
+  AND f.effective_from <= CURDATE()
+  AND (f.effective_to IS NULL OR f.effective_to >= CURDATE());
+```
+
+The route distance is 8.10 km; at Tk 2.70/km, the calculated fare is Tk 21.87. The calculation uses the Tk 10 minimum. Route-specific operator tariffs may differ.
+
+## Step 7: Show the live Fareline application
 
 1. Open a web browser on the lab PC.
 2. Visit https://fareline-production.up.railway.app/

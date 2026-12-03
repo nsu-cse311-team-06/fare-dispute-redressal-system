@@ -7,6 +7,7 @@ UNION ALL SELECT 'ROUTE',COUNT(*) FROM ROUTE
 UNION ALL SELECT 'STOP',COUNT(*) FROM STOP
 UNION ALL SELECT 'ROUTE_STOP',COUNT(*) FROM ROUTE_STOP
 UNION ALL SELECT 'FARE',COUNT(*) FROM FARE
+UNION ALL SELECT 'ACTIVE_ROUTE_FARES',COUNT(*) FROM FARE WHERE fare_basis='Route distance Tk 2.70/km' AND effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())
 UNION ALL SELECT 'COMPLAINT',COUNT(*) FROM COMPLAINT
 UNION ALL SELECT 'COMPLAINT_PHOTO',COUNT(*) FROM COMPLAINT_PHOTO
 UNION ALL SELECT 'COMPLAINT_REVIEW',COUNT(*) FROM COMPLAINT_REVIEW;
@@ -29,6 +30,17 @@ FROM FARE f
 JOIN ROUTE_STOP a ON a.route_id=f.route_id AND a.stop_id=f.from_stop_id
 JOIN ROUTE_STOP b ON b.route_id=f.route_id AND b.stop_id=f.to_stop_id
 WHERE b.stop_order<=a.stop_order
+UNION ALL
+SELECT 'routes_without_active_fares',COUNT(*)
+FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))
+UNION ALL
+SELECT 'downstream_stop_pairs_without_active_fares',COUNT(*)
+FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order
+WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=a.route_id AND f.from_stop_id=a.stop_id AND f.to_stop_id=b.stop_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))
+UNION ALL
+SELECT 'placeholder_operator_licences',COUNT(*) FROM BUS_OPERATOR WHERE license_no LIKE 'DIR-DHK-OP-%' OR license_no LIKE 'LIC-DHK-%'
+UNION ALL
+SELECT 'placeholder_bus_registrations',COUNT(*) FROM BUS WHERE bus_number LIKE 'FLEET-DHK-%'
 UNION ALL
 SELECT 'complaints_without_passenger_role',COUNT(*)
 FROM COMPLAINT c JOIN `USER` u ON u.user_id=c.passenger_id WHERE u.role<>'Passenger'

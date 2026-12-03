@@ -123,27 +123,46 @@ try {
     if ($method === 'GET' && $segments === ['buses']) {
         $pdo = database();
         $rows = $pdo->query(
-            'SELECT b.bus_id, b.bus_number, b.bus_type, bo.operator_name
+            'SELECT b.bus_id, b.operator_id, b.bus_type, bo.operator_name
              FROM BUS b JOIN BUS_OPERATOR bo ON bo.operator_id = b.operator_id
-             ORDER BY b.bus_number'
+             ORDER BY bo.operator_name'
         )->fetchAll();
         json_response(['items' => $rows]);
     }
 
     if ($method === 'GET' && $segments === ['fares']) {
         $pdo = database();
-        $statement = $pdo->query(
-            'SELECT f.fare_id, f.route_id, r.route_name, f.from_stop_id, f.to_stop_id,
-                    sf.stop_name AS boarding_stop, st.stop_name AS destination_stop,
-                    f.approved_fare, f.effective_from, f.effective_to
-             FROM FARE f
-             JOIN ROUTE r ON r.route_id = f.route_id
-             JOIN STOP sf ON sf.stop_id = f.from_stop_id
-             JOIN STOP st ON st.stop_id = f.to_stop_id
-             WHERE f.effective_from <= CURDATE()
-               AND (f.effective_to IS NULL OR f.effective_to >= CURDATE())
-             ORDER BY r.route_name, sf.stop_name, st.stop_name'
-        );
+        $routeId = isset($_GET['route_id']) && $_GET['route_id'] !== ''
+            ? positive_int($_GET['route_id'], 'route_id')
+            : null;
+        $sql = 'SELECT f.fare_id, f.route_id, r.route_name, f.from_stop_id, f.to_stop_id,
+                       sf.stop_name AS boarding_stop, st.stop_name AS destination_stop,
+                       f.approved_fare, f.fare_basis, f.distance_km, f.rate_per_km,
+                       f.effective_from, f.effective_to
+                FROM FARE f
+                JOIN ROUTE r ON r.route_id = f.route_id
+                JOIN STOP sf ON sf.stop_id = f.from_stop_id
+                JOIN STOP st ON st.stop_id = f.to_stop_id
+                WHERE f.effective_from <= CURDATE()
+                  AND (f.effective_to IS NULL OR f.effective_to >= CURDATE())';
+        $params = [];
+        if ($routeId !== null) {
+            $sql .= ' AND f.route_id = ?';
+            $params[] = $routeId;
+        } else {
+            // The landing-page overview needs only one full-route price per route.
+            $sql .= ' AND f.distance_km IS NOT NULL
+                      AND NOT EXISTS (
+                          SELECT 1 FROM FARE f2
+                          WHERE f2.route_id = f.route_id
+                            AND f2.effective_from <= CURDATE()
+                            AND (f2.effective_to IS NULL OR f2.effective_to >= CURDATE())
+                            AND f2.distance_km > f.distance_km
+                      )';
+        }
+        $sql .= ' ORDER BY r.route_name, f.distance_km DESC';
+        $statement = $pdo->prepare($sql);
+        $statement->execute($params);
         json_response(['items' => $statement->fetchAll()]);
     }
 
@@ -169,7 +188,8 @@ try {
         }
         $statement = $pdo->prepare(
             'SELECT f.fare_id, r.route_name, sf.stop_name AS boarding_stop,
-                    st.stop_name AS destination_stop, f.approved_fare, f.effective_from, f.effective_to
+                    st.stop_name AS destination_stop, f.approved_fare, f.fare_basis,
+                    f.distance_km, f.rate_per_km, f.effective_from, f.effective_to
              FROM FARE f
              JOIN ROUTE r ON r.route_id = f.route_id
              JOIN STOP sf ON sf.stop_id = f.from_stop_id
@@ -532,7 +552,15 @@ try {
                         JOIN STOP sf ON sf.stop_id = f.from_stop_id
                         JOIN STOP st ON st.stop_id = f.to_stop_id
                         JOIN `USER` u ON u.user_id = f.managed_by
-                        ORDER BY f.effective_from DESC, r.route_name',
+                        WHERE f.effective_from <= CURDATE()
+                          AND (f.effective_to IS NULL OR f.effective_to >= CURDATE())
+                          AND (f.distance_km IS NULL OR NOT EXISTS (
+                              SELECT 1 FROM FARE f2 WHERE f2.route_id=f.route_id
+                                AND f2.effective_from <= CURDATE()
+                                AND (f2.effective_to IS NULL OR f2.effective_to >= CURDATE())
+                                AND f2.distance_km > f.distance_km
+                          ))
+                        ORDER BY r.route_name',
             'route-stops' => 'SELECT rs.route_id, rs.stop_id, rs.stop_order,
                                      r.route_name, s.stop_name
                               FROM ROUTE_STOP rs JOIN ROUTE r ON r.route_id = rs.route_id
@@ -576,7 +604,6 @@ try {
         $fields = match ($resource) {
             'operators' => [
                 'operator_name' => required_string($data, 'operator_name', 100),
-                'license_no' => required_string($data, 'license_no', 50),
                 'contact_phone' => optional_string($data, 'contact_phone', 15),
                 'status' => input_text($data['status'] ?? 'Active', 'status'),
             ],
@@ -590,7 +617,6 @@ try {
                 'area' => optional_string($data, 'area', 100),
             ],
             'buses' => [
-                'bus_number' => required_string($data, 'bus_number', 20),
                 'bus_type' => optional_string($data, 'bus_type', 30),
                 'operator_id' => positive_int($data['operator_id'] ?? null, 'operator_id'),
             ],
@@ -621,6 +647,11 @@ try {
 
         if ($resource === 'fares') {
             $fields['managed_by'] = (int)$_SESSION['user']['user_id'];
+            $fields['fare_basis'] = 'Admin-entered';
+            if ($method === 'POST') {
+                $fields['distance_km'] = null;
+                $fields['rate_per_km'] = null;
+            }
         }
 
         if ($method === 'POST' && $id === null) {

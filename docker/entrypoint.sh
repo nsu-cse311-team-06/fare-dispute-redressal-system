@@ -61,7 +61,7 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
       && [ "$actual_views" = "4" ] && [ "$expected_views" = "4" ] \
       && [ "$actual_triggers" = "7" ] && [ "$expected_triggers" = "7" ] \
       && [ "$expected_indexes" = "6" ]; then
-      echo "Complete approved FareCare schema detected (10 tables, 4 views, 6 named indexes, 7 triggers). Preserving all data; no import or migration executed."
+      echo "Complete approved FareCare schema detected (10 tables, 4 views, 6 named indexes, 7 triggers). Preserving schema and existing user records."
     elif [ "$actual_tables" = "0" ] && [ "$actual_views" = "0" ] && [ "$actual_triggers" = "0" ]; then
       echo "Database $DB_NAME exists but contains no schema objects; performing the one-time initial import."
       import_approved_schema
@@ -72,14 +72,9 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
     fi
   fi
 
-  # Reconcile only the approved demo rows using idempotent SQL queries.
-  # The seed script never drops schema objects or updates unrelated records.
-  echo "Applying idempotent Fareline sample-data SQL queries."
-  mysql_admin "$DB_NAME" < /var/www/html/docker/seed-data.sql
-  echo "Fareline sample-data SQL reconciliation completed."
-  echo "Applying idempotent real Dhaka route SQL queries."
+  echo "Applying source-listed Dhaka route catalogue and removing only known legacy demo rows."
   mysql_admin "$DB_NAME" < /var/www/html/docker/real-dhaka-routes.sql
-  echo "Real Dhaka route SQL reconciliation completed."
+  echo "Dhaka route catalogue reconciliation completed."
 fi
 
 # Normalize Apache modules at startup so only the PHP-compatible prefork MPM is loaded.

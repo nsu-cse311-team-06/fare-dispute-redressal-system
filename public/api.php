@@ -94,6 +94,18 @@ try {
         json_response(['user' => null, 'csrfToken' => $_SESSION['csrf_token']]);
     }
 
+    if ($method === 'GET' && $segments === ['route-stops']) {
+        $pdo = database();
+        $rows = $pdo->query(
+            'SELECT r.route_id, r.route_name, rs.stop_order, s.stop_name
+             FROM ROUTE_STOP rs
+             JOIN ROUTE r ON r.route_id = rs.route_id
+             JOIN STOP s ON s.stop_id = rs.stop_id
+             ORDER BY r.route_name, rs.stop_order'
+        )->fetchAll();
+        json_response(['items' => $rows]);
+    }
+
     if ($method === 'GET' && $segments === ['routes']) {
         $pdo = database();
         $rows = $pdo->query(

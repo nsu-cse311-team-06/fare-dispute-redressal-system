@@ -67,7 +67,7 @@ try {
         throw "Source-listed Dhaka route catalogue SQL not found: $catalogPath"
     }
 
-    Write-Host 'Applying source-listed Dhaka route catalogue and removing known legacy demo rows using SQL...'
+    Write-Host 'Applying source-listed Dhaka route catalogue and removing known legacy starter rows using SQL...'
     $catalogCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $catalogPath + '"'
     & $env:ComSpec /d /s /c $catalogCommand
     if ($LASTEXITCODE -ne 0) {
@@ -83,6 +83,40 @@ try {
     & $env:ComSpec /d /s /c $curatedCommand
     if ($LASTEXITCODE -ne 0) {
         throw 'Curated Dhaka route catalogue SQL failed. Inspect the database before retrying.'
+    }
+
+    $coursePath = Join-Path $repoRoot 'docker\\course-population.sql'
+    if (-not (Test-Path -LiteralPath $coursePath)) {
+        throw "Complete course population SQL not found: $coursePath"
+    }
+    Write-Host 'Populating all ten tables with source-linked transport records and connected course cases...'
+    $courseCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $coursePath + '"'
+    & $env:ComSpec /d /s /c $courseCommand
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Complete course population SQL failed. Inspect the database before retrying.'
+    }
+
+    $evidenceSource = Join-Path $repoRoot 'assets\\course-evidence'
+    $uploadPath = Join-Path $repoRoot 'storage\\uploads'
+    New-Item -ItemType Directory -Force -Path $uploadPath | Out-Null
+    if (Test-Path -LiteralPath $evidenceSource) {
+        Get-ChildItem -LiteralPath $evidenceSource -Filter 'course-evidence-*.jpg' -File | ForEach-Object {
+            $target = Join-Path $uploadPath $_.Name
+            if (-not (Test-Path -LiteralPath $target)) {
+                Copy-Item -LiteralPath $_.FullName -Destination $target
+            }
+        }
+    }
+
+    $crudTestPath = Join-Path $repoRoot 'scripts\\test-crud-all-tables.sql'
+    if (-not (Test-Path -LiteralPath $crudTestPath)) {
+        throw "All-table CRUD test SQL not found: $crudTestPath"
+    }
+    Write-Host 'Running transactional INSERT, SELECT, UPDATE, and DELETE tests on all ten tables...'
+    $crudTestCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $crudTestPath + '"'
+    & $env:ComSpec /d /s /c $crudTestCommand
+    if ($LASTEXITCODE -ne 0) {
+        throw 'At least one table failed its CRUD integration test.'
     }
 
     $verification = @"
@@ -102,7 +136,7 @@ UNION ALL SELECT 'COMPLAINT_REVIEW', COUNT(*) FROM COMPLAINT_REVIEW;
     if ($LASTEXITCODE -ne 0) {
         throw 'Import completed, but the verification SELECT queries failed.'
     }
-    Write-Host 'Schema import, real route catalogue load, and SQL verification completed.'
+    Write-Host 'Schema import, route and fare population, all ten tables, and SQL verification completed.'
 }
 finally {
     if (Test-Path -LiteralPath $tempSql) {

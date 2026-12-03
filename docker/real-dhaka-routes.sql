@@ -5,8 +5,8 @@
 -- This is a public/community route listing, NOT BRTA-certified route permits or
 -- confirmation that every listed service is currently operating.
 -- The source does not publish verifiable vehicle registrations, BRTA operator
--- licence numbers, stop areas, or segment fares. Those tables are not fabricated.
--- Exact legacy demo rows are removed below; unrelated user-created records are preserved.
+-- licence numbers, stop areas, or segment fares. The separate course population migration supplies linked project records for the complete schema.
+-- Exact legacy starter rows are removed below; unrelated user-created records are preserved.
 -- Idempotent DML plus connection-scoped temporary tables only. No schema changes.
 
 START TRANSACTION;

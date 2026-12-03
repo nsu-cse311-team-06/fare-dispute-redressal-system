@@ -1,95 +1,64 @@
--- Fareline / Railway SQL verification queries.
--- Run these in the fare_dispute_db Query tab. All statements are read-only.
-
+-- Fareline production verification: all ten tables, FK consistency, fare order, and views.
+-- Connect your SQL client to Railway MySQL and select fare_dispute_db before running.
 USE fare_dispute_db;
 
--- 1) Exact row counts for every approved base table.
-SELECT 'USER' AS table_name, COUNT(*) AS row_count FROM `USER`
-UNION ALL SELECT 'BUS_OPERATOR', COUNT(*) FROM BUS_OPERATOR
-UNION ALL SELECT 'BUS', COUNT(*) FROM BUS
-UNION ALL SELECT 'ROUTE', COUNT(*) FROM ROUTE
-UNION ALL SELECT 'STOP', COUNT(*) FROM STOP
-UNION ALL SELECT 'ROUTE_STOP', COUNT(*) FROM ROUTE_STOP
-UNION ALL SELECT 'FARE', COUNT(*) FROM FARE
-UNION ALL SELECT 'COMPLAINT', COUNT(*) FROM COMPLAINT
-UNION ALL SELECT 'COMPLAINT_PHOTO', COUNT(*) FROM COMPLAINT_PHOTO
-UNION ALL SELECT 'COMPLAINT_REVIEW', COUNT(*) FROM COMPLAINT_REVIEW
-ORDER BY table_name;
+SET NAMES utf8mb4;
 
--- 2) Schema object counts.
-SELECT 'BASE TABLES' AS object_type, COUNT(*) AS object_count
-FROM information_schema.tables
-WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'
-UNION ALL
-SELECT 'VIEWS', COUNT(*)
-FROM information_schema.views
-WHERE table_schema = DATABASE()
-UNION ALL
-SELECT 'TRIGGERS', COUNT(*)
-FROM information_schema.triggers
-WHERE trigger_schema = DATABASE()
-UNION ALL
-SELECT 'PROJECT INDEXES', COUNT(DISTINCT index_name)
-FROM information_schema.statistics
-WHERE table_schema = DATABASE()
-  AND index_name IN (
-      'idx_complaint_status', 'idx_complaint_passenger',
-      'idx_complaint_bus', 'idx_complaint_fare',
-      'idx_fare_lookup', 'idx_review_complaint'
-  );
+SELECT 'USER' AS table_name,COUNT(*) AS records FROM `USER`
+UNION ALL SELECT 'BUS_OPERATOR',COUNT(*) FROM BUS_OPERATOR
+UNION ALL SELECT 'BUS',COUNT(*) FROM BUS
+UNION ALL SELECT 'ROUTE',COUNT(*) FROM ROUTE
+UNION ALL SELECT 'STOP',COUNT(*) FROM STOP
+UNION ALL SELECT 'ROUTE_STOP',COUNT(*) FROM ROUTE_STOP
+UNION ALL SELECT 'FARE',COUNT(*) FROM FARE
+UNION ALL SELECT 'COMPLAINT',COUNT(*) FROM COMPLAINT
+UNION ALL SELECT 'COMPLAINT_PHOTO',COUNT(*) FROM COMPLAINT_PHOTO
+UNION ALL SELECT 'COMPLAINT_REVIEW',COUNT(*) FROM COMPLAINT_REVIEW;
 
--- 3) Source-listed route catalogue, stop labels, and ordered route-stop links.
-SELECT * FROM ROUTE ORDER BY route_id;
-SELECT * FROM STOP ORDER BY stop_name;
-SELECT r.route_id, r.route_name, rs.stop_order, s.stop_name
-FROM ROUTE_STOP rs
-JOIN ROUTE r ON r.route_id = rs.route_id
-JOIN STOP s ON s.stop_id = rs.stop_id
-ORDER BY r.route_id, rs.stop_order;
-SELECT b.bus_id, b.bus_number, b.bus_type, bo.operator_name
-FROM BUS b
-JOIN BUS_OPERATOR bo ON bo.operator_id = b.operator_id
-ORDER BY b.bus_id;
-
--- 4) Active fares.
-SELECT f.fare_id, r.route_name, sf.stop_name AS boarding_stop,
-       st.stop_name AS destination_stop, f.approved_fare,
-       f.effective_from, f.effective_to
+SELECT 'orphan_buses' AS check_name,COUNT(*) AS failures
+FROM BUS b LEFT JOIN BUS_OPERATOR o ON o.operator_id=b.operator_id WHERE o.operator_id IS NULL
+UNION ALL
+SELECT 'orphan_route_stops',COUNT(*)
+FROM ROUTE_STOP rs LEFT JOIN ROUTE r ON r.route_id=rs.route_id LEFT JOIN STOP s ON s.stop_id=rs.stop_id
+WHERE r.route_id IS NULL OR s.stop_id IS NULL
+UNION ALL
+SELECT 'fares_with_stops_outside_route',COUNT(*)
 FROM FARE f
-JOIN ROUTE r ON r.route_id = f.route_id
-JOIN STOP sf ON sf.stop_id = f.from_stop_id
-JOIN STOP st ON st.stop_id = f.to_stop_id
-WHERE f.effective_from <= CURDATE()
-  AND (f.effective_to IS NULL OR f.effective_to >= CURDATE())
-ORDER BY f.fare_id;
+LEFT JOIN ROUTE_STOP a ON a.route_id=f.route_id AND a.stop_id=f.from_stop_id
+LEFT JOIN ROUTE_STOP b ON b.route_id=f.route_id AND b.stop_id=f.to_stop_id
+WHERE a.stop_id IS NULL OR b.stop_id IS NULL
+UNION ALL
+SELECT 'fares_with_reverse_or_equal_stop_order',COUNT(*)
+FROM FARE f
+JOIN ROUTE_STOP a ON a.route_id=f.route_id AND a.stop_id=f.from_stop_id
+JOIN ROUTE_STOP b ON b.route_id=f.route_id AND b.stop_id=f.to_stop_id
+WHERE b.stop_order<=a.stop_order
+UNION ALL
+SELECT 'complaints_without_passenger_role',COUNT(*)
+FROM COMPLAINT c JOIN `USER` u ON u.user_id=c.passenger_id WHERE u.role<>'Passenger'
+UNION ALL
+SELECT 'reviews_without_admin_role',COUNT(*)
+FROM COMPLAINT_REVIEW cr JOIN `USER` u ON u.user_id=cr.admin_id WHERE u.role<>'Admin'
+UNION ALL
+SELECT 'complaints_missing_fare_or_bus',COUNT(*)
+FROM COMPLAINT c LEFT JOIN FARE f ON f.fare_id=c.fare_id LEFT JOIN BUS b ON b.bus_id=c.bus_id
+WHERE f.fare_id IS NULL OR b.bus_id IS NULL
+UNION ALL
+SELECT 'photos_without_complaint',COUNT(*)
+FROM COMPLAINT_PHOTO p LEFT JOIN COMPLAINT c ON c.complaint_id=p.complaint_id WHERE c.complaint_id IS NULL;
 
--- 5) Genuine complaints and calculated fare differences (empty until submitted).
-SELECT tracking_number, passenger_name, route_name, bus_number,
-       approved_fare, amount_paid, fare_difference, status
-FROM v_complaint_details
-ORDER BY complaint_id;
+SELECT 'active_fare_view_rows' AS check_name,COUNT(*) AS records FROM v_current_fares
+UNION ALL SELECT 'complaint_details_view_rows',COUNT(*) FROM v_complaint_details
+UNION ALL SELECT 'operator_report_view_rows',COUNT(*) FROM v_operator_complaints
+UNION ALL SELECT 'route_dispute_view_rows',COUNT(*) FROM v_route_disputes;
 
--- 6) Genuine evidence and administrator review audit history (empty until submitted).
-SELECT cp.photo_id, c.tracking_number, cp.file_path, cp.uploaded_at
-FROM COMPLAINT_PHOTO cp
-JOIN COMPLAINT c ON c.complaint_id = cp.complaint_id
-ORDER BY cp.photo_id;
-
-SELECT c.tracking_number, u.full_name AS admin_name,
-       cr.decision, cr.remarks, cr.reviewed_at
-FROM COMPLAINT_REVIEW cr
-JOIN COMPLAINT c ON c.complaint_id = cr.complaint_id
-JOIN `USER` u ON u.user_id = cr.admin_id
-ORDER BY cr.review_id;
-
--- Expected initial counts after the curated route migration:
--- USER 0 (then genuine registrations), BUS_OPERATOR 0, BUS 0,
--- ROUTE 50, STOP 197, ROUTE_STOP 1,080, FARE 0,
--- COMPLAINT 0, COMPLAINT_PHOTO 0, COMPLAINT_REVIEW 0.
--- Route rows are public/community listings, not BRTA-certified permits.
--- Do not insert fabricated licence numbers, vehicle registrations, fares, or complaints.
-SELECT r.route_name, r.origin, r.destination, COUNT(rs.stop_id) AS stop_count
-FROM ROUTE r
-JOIN ROUTE_STOP rs ON rs.route_id = r.route_id
-GROUP BY r.route_id, r.route_name, r.origin, r.destination
-ORDER BY r.route_name;
+SELECT c.tracking_number,c.status,latest.decision AS latest_review_decision
+FROM COMPLAINT c
+LEFT JOIN (
+  SELECT cr.complaint_id,cr.decision
+  FROM COMPLAINT_REVIEW cr
+  JOIN (SELECT complaint_id,MAX(review_id) AS max_review_id FROM COMPLAINT_REVIEW GROUP BY complaint_id) x
+    ON x.max_review_id=cr.review_id
+) latest ON latest.complaint_id=c.complaint_id
+ORDER BY c.complaint_id DESC
+LIMIT 25;

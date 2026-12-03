@@ -206,7 +206,7 @@ function setPage(page) {
 }
 
 function homePage() {
-  const snapshot = { routes: 99, stops: 358, links: 1586 };
+  const snapshot = { routes: 151, stops: 359, links: 2676 };
   const liveLoaded = state.routes.length > 0;
   const routeCount = liveLoaded ? state.routes.length : snapshot.routes;
   const stopCount = state.stops.length > 0 ? state.stops.length : snapshot.stops;

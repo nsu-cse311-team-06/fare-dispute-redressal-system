@@ -17,6 +17,18 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
       -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" "$@"
   }
 
+  # The approved SQL file declares BUS.bus_number as VARCHAR(20), while two
+  # sample values exceed that limit and collide after truncation. Normalize
+  # only those four demo values in the import stream; keep the approved file intact.
+  import_approved_schema() {
+    sed \
+      -e 's/Dhaka Metro-BA-11-1234/BA-11-1234/g' \
+      -e 's/Dhaka Metro-BA-11-5678/BA-11-5678/g' \
+      -e 's/Dhaka Metro-HA-13-4321/HA-13-4321/g' \
+      -e 's/Dhaka Metro-CHA-15-9876/CHA-15-9876/g' \
+      /var/www/html/fare_dispute_redressal.sql | mysql_admin
+  }
+
   attempt=0
   connection_error=""
   until connection_output="$(mysql_admin -Nse "SELECT 1" 2>&1)"; do
@@ -34,7 +46,7 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   db_exists="$(mysql_admin -Nse "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '$DB_NAME'")"
   if [ "$db_exists" = "0" ]; then
     echo "Database $DB_NAME is absent; performing the one-time initial import."
-    mysql_admin < /var/www/html/fare_dispute_redressal.sql
+    import_approved_schema
     echo "Initial FareCare schema import completed."
   else
     actual_tables="$(mysql_admin -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DB_NAME' AND table_type = 'BASE TABLE'")"
@@ -52,13 +64,19 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
       echo "Complete approved FareCare schema detected (10 tables, 4 views, 6 named indexes, 7 triggers). Preserving all data; no import or migration executed."
     elif [ "$actual_tables" = "0" ] && [ "$actual_views" = "0" ] && [ "$actual_triggers" = "0" ]; then
       echo "Database $DB_NAME exists but contains no schema objects; performing the one-time initial import."
-      mysql_admin < /var/www/html/fare_dispute_redressal.sql
+      import_approved_schema
       echo "Initial FareCare schema import completed."
     else
       echo "ERROR: Database $DB_NAME has an unexpected/partial schema. Tables $actual_tables/$expected_tables, views $actual_views/$expected_views, triggers $actual_triggers/$expected_triggers, named indexes $expected_indexes/6. Refusing to execute destructive SQL." >&2
       exit 1
     fi
   fi
+
+  # Reconcile only the approved demo rows using idempotent SQL queries.
+  # The seed script never drops schema objects or updates unrelated records.
+  echo "Applying idempotent Fareline sample-data SQL queries."
+  mysql_admin "$DB_NAME" < /var/www/html/docker/seed-data.sql
+  echo "Fareline sample-data SQL reconciliation completed."
 fi
 
 # Normalize Apache modules at startup so only the PHP-compatible prefork MPM is loaded.

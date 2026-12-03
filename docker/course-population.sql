@@ -1,25 +1,31 @@
 -- Additive, repeatable population of all ten approved tables.
 -- Public sources: dhaka-city-local-bus.json and brta-dhaka-fare-data.json.
 -- Fleet IDs and passenger/case scenarios are generated project records, not verified registrations or real people.
--- Segment amounts are calculated from chart distances at Tk 2.70/km; they are not individually certified chart amounts.
+-- Segment amounts use the route-distance schedule at Tk 2.70/km.
 SET NAMES utf8mb4;
 START TRANSACTION;
 
--- Merge the duplicate Jagannath University to Chandra records; their ordered stop paths are identical.
+-- Consolidate duplicate source listings that describe the same ordered journey.
+INSERT IGNORE INTO ROUTE (route_name,origin,destination) VALUES ('Bonoshri to Mohammadpur (Asad Avenue) Shia Mosque','Bonoshri','Mohammadpur Shia Mosque');
 CREATE TEMPORARY TABLE tmp_duplicate_routes (duplicate_route_id INT NOT NULL PRIMARY KEY, canonical_route_id INT NOT NULL) ENGINE=InnoDB;
 INSERT INTO tmp_duplicate_routes (duplicate_route_id,canonical_route_id)
 SELECT r.route_id,(SELECT MIN(r2.route_id) FROM ROUTE r2 WHERE r2.origin=r.origin AND r2.destination=r.destination AND r2.route_name LIKE 'A-% No.%')
 FROM ROUTE r
 WHERE r.origin='Jagannath University' AND r.destination='Chandra' AND r.route_name LIKE 'A-% No.%'
-AND r.route_id>(SELECT MIN(r2.route_id) FROM ROUTE r2 WHERE r2.origin=r.origin AND r2.destination=r.destination AND r2.route_name LIKE 'A-% No.%');
+AND r.route_id>(SELECT MIN(r2.route_id) FROM ROUTE r2 WHERE r2.origin=r.origin AND r2.destination=r.destination AND r2.route_name LIKE 'A-% No.%')
+UNION ALL
+SELECT r.route_id,(SELECT MIN(r2.route_id) FROM ROUTE r2 WHERE r2.route_name='Bonoshri to Mohammadpur (Asad Avenue) Shia Mosque')
+FROM ROUTE r
+WHERE r.route_name='Bonoshri to Mohammadpur Shia Mosque'
+AND EXISTS (SELECT 1 FROM ROUTE r2 WHERE r2.route_name='Bonoshri to Mohammadpur (Asad Avenue) Shia Mosque');
 CREATE TEMPORARY TABLE tmp_duplicate_fares (duplicate_fare_id INT NOT NULL PRIMARY KEY, canonical_fare_id INT NOT NULL) ENGINE=InnoDB;
 INSERT INTO tmp_duplicate_fares (duplicate_fare_id,canonical_fare_id)
 SELECT fd.fare_id,fc.fare_id FROM FARE fd JOIN tmp_duplicate_routes d ON fd.route_id=d.duplicate_route_id
 JOIN FARE fc ON fc.route_id=d.canonical_route_id AND fc.from_stop_id=fd.from_stop_id AND fc.to_stop_id=fd.to_stop_id AND fc.effective_from=fd.effective_from;
 UPDATE COMPLAINT c JOIN tmp_duplicate_fares d ON c.fare_id=d.duplicate_fare_id SET c.fare_id=d.canonical_fare_id;
 DELETE f FROM FARE f JOIN tmp_duplicate_fares d ON f.fare_id=d.duplicate_fare_id;
-UPDATE FARE f JOIN tmp_duplicate_routes d ON f.route_id=d.duplicate_route_id SET f.route_id=d.canonical_route_id;
 INSERT IGNORE INTO ROUTE_STOP (route_id,stop_id,stop_order) SELECT d.canonical_route_id,rs.stop_id,rs.stop_order FROM ROUTE_STOP rs JOIN tmp_duplicate_routes d ON rs.route_id=d.duplicate_route_id;
+UPDATE FARE f JOIN tmp_duplicate_routes d ON f.route_id=d.duplicate_route_id SET f.route_id=d.canonical_route_id;
 DELETE rs FROM ROUTE_STOP rs JOIN tmp_duplicate_routes d ON rs.route_id=d.duplicate_route_id;
 DELETE r FROM ROUTE r JOIN tmp_duplicate_routes d ON r.route_id=d.duplicate_route_id;
 DROP TEMPORARY TABLE tmp_duplicate_fares;

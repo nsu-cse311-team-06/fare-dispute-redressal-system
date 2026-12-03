@@ -35,6 +35,11 @@ class FareCalculationTests(unittest.TestCase):
         route_stops = {}
         for item in live["route_stops"]:
             route_stops.setdefault(int(item["route_id"]), []).append(item)
+        route_sequences = []
+        for route in live["routes"]:
+            ordered = sorted(route_stops[int(route["route_id"])], key=lambda item: int(item["stop_order"]))
+            route_sequences.append(tuple(int(item["stop_id"]) for item in ordered))
+        self.assertEqual(len(set(route_sequences)), 99, "duplicate journeys must be consolidated")
         self.assertEqual(len(live["route_stops"]), 1586)
         pair_count = 0
         for route in schedule["routes"]:

@@ -32,7 +32,7 @@ The project now includes **Fareline**, a responsive PHP/MySQL application built 
 
 - On the live Railway app, select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. On Pages, use **Open live Fareline** to reach the Railway app because static Pages cannot authenticate users. Public passenger registration cannot create administrator accounts.
 - There is no shared/default administrator password. To create or reset an administrator on Railway, connect to the Fareline service with `railway ssh --project <project-id> --environment production --service <service-id>`, then run `php scripts/create-admin.php` from `/var/www/html`. The script prompts for the account details; do not put the password in Git or a command.
-- Separate users have independent login sessions and can use the app concurrently. The live Railway database is now populated with the approved SQL sample data: 2 routes, 7 stops, 4 buses, 5 fares, 4 complaints, 3 evidence paths, and 3 review records. The sample admin/passenger hashes are placeholders, so create a real administrator account before signing in.
+- Separate users have independent login sessions and can use the app concurrently. The live Railway database currently contains **5 routes and 27 stops**, verified through the live routes/stops API on 2026-12-03. This is the original 2-route/7-stop project seed plus 3 additional source-listed Dhaka routes. The database still has **4 bus rows and 5 fare rows** from the original demo seed; no bus registrations or segment fares were invented for the newly added routes. The 4 complaints, 3 evidence paths, and 3 review records are demo records. The sample account password hashes are placeholders, so create a real administrator account before signing in.
 
 ### Run the database-backed demo locally
 
@@ -68,13 +68,33 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 - The `Fareline` service builds from the repository's root `Dockerfile` and deploys from `main`.
 - The `MySQL` service and PHP app run in Railway's Singapore region and communicate over Railway's private network.
 - Complaint evidence is stored in a persistent volume mounted at `/var/www/html/storage/uploads`, outside the public document root.
-- The container waits for MySQL on startup. If the database is absent or empty, it imports the approved `fare_dispute_redressal.sql` through a temporary stream that normalizes the four sample bus identifiers to fit the approved `VARCHAR(20)` column; the source SQL file remains unchanged. If it finds the complete 10-table, 4-view, 6-index, 7-trigger schema, it preserves existing records and runs `docker/seed-data.sql`, an idempotent SQL-only reconciliation that inserts only missing approved sample rows. A partial or unexpected schema fails closed without running destructive SQL.
+- The container waits for MySQL on startup. If the database is absent or empty, it imports the approved `fare_dispute_redressal.sql` through a temporary stream that normalizes the four sample bus identifiers to fit the approved `VARCHAR(20)` column; the source SQL file remains unchanged. If it finds the complete 10-table, 4-view, 6-index, 7-trigger schema, it preserves existing records and runs `docker/seed-data.sql` followed by `docker/real-dhaka-routes.sql`. Both are idempotent SQL-only data reconciliations: the first restores missing project demo rows, and the second adds the three publicly listed Dhaka route/stop references without overwriting or deleting existing records. The route-reference migration uses explicit UNVERIFIED-SOURCE-* licence placeholders where public listings do not provide verifiable BRTA licence numbers. A partial or unexpected schema fails closed without running destructive SQL.
 - The app's `/health` endpoint checks database connectivity. Database credentials are injected through Railway references and are not stored in Git.
 - Pushes to `main` trigger Railway deployments automatically. GitHub Pages publishes the separate static UI preview; a successful Pages deployment does not deploy or replace the Railway backend.
 
 **Local development:** Follow the XAMPP steps above. The Dockerfile and Railway startup script are for the hosted deployment.
 
 **Static UI preview:** [Fareline on GitHub Pages](https://nsu-cse311-team-06.github.io/fare-dispute-redressal-system/)
+
+---
+
+## 🚌 Production Dhaka Route Reference Data
+
+The live Railway database was populated with three additional Dhaka route records using repeatable SQL inserts. The live application API verified **5 total routes and 27 total stops** on **2026-12-03** (the original 2 routes and 7 stops plus the new route-reference records).
+
+| Added route | Publicly listed corridor | Listed stop sequence |
+|---|---|---|
+| Best Transport (15) | Mirpur 10 → Jatrabari | Mirpur 10 → Mirpur 14 → Kazipara → Sheorapara → Agargaon → Farmgate → Shahbag → Motijheel → Sayedabad → Jatrabari |
+| BRTC | Mirpur 12 → Motijheel | Mirpur 12 → Mirpur-10 → Agargaon → Farmgate → Shahbag → Motijheel |
+| Dhaka Nagar Paribahan | Abdullahpur → Motijheel | Abdullahpur → House Building → Uttara → Airport → Kuril → Banani → Mohakhali → Farmgate → Shahbag → Paltan → Motijheel |
+
+**Source quality and data limitations**
+
+- These are route sequences published in public Dhaka bus-route directories; they are reference listings, not BRTA-certified route permits. Sources: [Dhaka Bus Route directory](https://dhakabusroute.hiver.digital/), [Dhaka Nagar Paribahan route listing](https://allofbd.com/dhaka-nagar-paribahan/), and [Dhaka Bus Routes](https://www.dhakabusroutes.com/).
+- Operator rows were added to associate the route references with their named operators. Because the public listings do not establish verified BRTA licence numbers, the migration uses clearly marked UNVERIFIED-SOURCE-* placeholders rather than inventing licence data.
+- No vehicle registration numbers, operator phone numbers, passenger identities, or new fare amounts were fabricated.
+- Production still has **4 bus rows and 5 fare rows** from the original demonstration seed. Those records were not expanded for these new routes and must not be represented as verified bus assignments or official segment fares for the new corridors. The new routes need verified bus and fare records before those journeys can return an approved fare.
+- The original fare_dispute_redressal.sql schema/design file remains unchanged. The route data is added by the separate, idempotent docker/real-dhaka-routes.sql migration.
 
 ---
 
@@ -349,6 +369,8 @@ FROM v_complaint_details;
 ```
 
 For Railway, open the MySQL service and use its SQL Query tab. If the Query tab is not visible, enable Raw SQL Query Tab in Railway account feature flags. Run the read-only statements in docs/railway-verification.sql to inspect exact COUNT(*) results and the seeded rows.
+
+The following are **baseline local-import sample counts** from the approved project SQL and docker/seed-data.sql; they are not the current production totals after the separate Dhaka route-reference migration.
 
 Expected sample data includes:
 

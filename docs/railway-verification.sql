@@ -38,9 +38,14 @@ WHERE table_schema = DATABASE()
       'idx_fare_lookup', 'idx_review_complaint'
   );
 
--- 3) Approved routes, stops, buses and operators.
+-- 3) Source-listed route catalogue, stop labels, and ordered route-stop links.
 SELECT * FROM ROUTE ORDER BY route_id;
-SELECT * FROM STOP ORDER BY stop_id;
+SELECT * FROM STOP ORDER BY stop_name;
+SELECT r.route_id, r.route_name, rs.stop_order, s.stop_name
+FROM ROUTE_STOP rs
+JOIN ROUTE r ON r.route_id = rs.route_id
+JOIN STOP s ON s.stop_id = rs.stop_id
+ORDER BY r.route_id, rs.stop_order;
 SELECT b.bus_id, b.bus_number, b.bus_type, bo.operator_name
 FROM BUS b
 JOIN BUS_OPERATOR bo ON bo.operator_id = b.operator_id
@@ -58,13 +63,13 @@ WHERE f.effective_from <= CURDATE()
   AND (f.effective_to IS NULL OR f.effective_to >= CURDATE())
 ORDER BY f.fare_id;
 
--- 5) Sample complaints and calculated fare differences.
+-- 5) Genuine complaints and calculated fare differences (empty until submitted).
 SELECT tracking_number, passenger_name, route_name, bus_number,
        approved_fare, amount_paid, fare_difference, status
 FROM v_complaint_details
 ORDER BY complaint_id;
 
--- 6) Evidence and administrator review audit history.
+-- 6) Genuine evidence and administrator review audit history (empty until submitted).
 SELECT cp.photo_id, c.tracking_number, cp.file_path, cp.uploaded_at
 FROM COMPLAINT_PHOTO cp
 JOIN COMPLAINT c ON c.complaint_id = cp.complaint_id
@@ -77,7 +82,9 @@ JOIN COMPLAINT c ON c.complaint_id = cr.complaint_id
 JOIN `USER` u ON u.user_id = cr.admin_id
 ORDER BY cr.review_id;
 
--- Expected seed counts after successful import:
--- USER 5, BUS_OPERATOR 3, BUS 4, ROUTE 2, STOP 7,
--- ROUTE_STOP 10, FARE 5, COMPLAINT 4,
--- COMPLAINT_PHOTO 3, COMPLAINT_REVIEW 3.
+-- Expected initial counts after successful route-catalogue import:
+-- USER 0 (then genuine registrations), BUS_OPERATOR 0, BUS 0,
+-- ROUTE 146, STOP 337, ROUTE_STOP 2,973, FARE 0,
+-- COMPLAINT 0, COMPLAINT_PHOTO 0, COMPLAINT_REVIEW 0.
+-- Route rows are public/community listings, not BRTA-certified permits.
+-- Do not insert fabricated licence numbers, vehicle registrations, fares, or complaints.

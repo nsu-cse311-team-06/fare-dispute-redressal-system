@@ -9,6 +9,7 @@ const state = {
   buses: [],
   fares: [],
   stops: [],
+  routeStops: [],
   connection: false,
 };
 
@@ -157,11 +158,13 @@ async function loadLookups() {
     request("buses"),
     request("fares"),
     request("stops"),
+    request("route-stops"),
   ]);
   state.routes = results[0].items;
   state.buses = results[1].items;
   state.fares = results[2].items;
   state.stops = results[3].items;
+  state.routeStops = results[4].items;
 }
 
 function renderAccount() {
@@ -189,72 +192,81 @@ function setPage(page) {
 }
 
 function homePage() {
-  const featuredFare = state.fares[0];
-  const fareAmount = featuredFare ? money(featuredFare.approved_fare).replace(/\.00$/, "") : "\u2014";
-  const boardingStop = featuredFare ? escapeHtml(featuredFare.boarding_stop) : "No fare data";
-  const destinationStop = featuredFare ? "to " + escapeHtml(featuredFare.destination_stop) : "Awaiting setup";
-  const publishedRoutes = [
+  const snapshot = { routes: 146, stops: 337, links: 2973 };
+  const liveLoaded = state.routes.length > 0;
+  const routeCount = liveLoaded ? state.routes.length : snapshot.routes;
+  const stopCount = state.stops.length > 0 ? state.stops.length : snapshot.stops;
+  const routeStopCount = state.routeStops.length > 0 ? state.routeStops.length : snapshot.links;
+  const routeStopMap = new Map();
+  state.routeStops.forEach((item) => {
+    if (!routeStopMap.has(Number(item.route_id))) routeStopMap.set(Number(item.route_id), []);
+    routeStopMap.get(Number(item.route_id)).push(item.stop_name);
+  });
+  const fallbackRoutes = [
     {
-      name: "Best Transport (15)",
-      corridor: "Mirpur 10 \u2192 Jatrabari",
-      stops: "Mirpur 10 \u2192 Mirpur 14 \u2192 Kazipara \u2192 Sheorapara \u2192 Agargaon \u2192 Farmgate \u2192 Shahbag \u2192 Motijheel \u2192 Sayedabad \u2192 Jatrabari",
-      source: "https://dhakabusroute.hiver.digital/",
+      route_name: "13 No (source 1)",
+      origin: "mohammadpur",
+      destination: "ajimpur",
+      sequence: "mohammadpur → shankar → star kabab → dhanmondi 15 → jigatola → city college → new market → nilkhet → ajimpur",
     },
     {
-      name: "BRTC",
-      corridor: "Mirpur 12 \u2192 Motijheel",
-      stops: "Mirpur 12 \u2192 Mirpur-10 \u2192 Agargaon \u2192 Farmgate \u2192 Shahbag \u2192 Motijheel",
-      source: "https://dhakabusroute.hiver.digital/",
+      route_name: "6 No (source 2)",
+      origin: "kamalapur",
+      destination: "natun bazar",
+      sequence: "kamalapur → motijheel → gulistan → gpo → paltan → kakrail → shantinagar → malibagh mor → mouchak → moghbazar → bangla motor → kawran bazar → farmgate → jahangir gate → mohakhali → wireless mor → gulshan 1 → gulshan 2 → natun bazar",
     },
     {
-      name: "Dhaka Nagar Paribahan",
-      corridor: "Abdullahpur \u2192 Motijheel",
-      stops: "Abdullahpur \u2192 House Building \u2192 Uttara \u2192 Airport \u2192 Kuril \u2192 Banani \u2192 Mohakhali \u2192 Farmgate \u2192 Shahbag \u2192 Paltan \u2192 Motijheel",
-      source: "https://allofbd.com/dhaka-nagar-paribahan/",
+      route_name: "Achim Paribahan (A-314) (source 5)",
+      origin: "gabtoli",
+      destination: "demra staff quarter",
+      sequence: "gabtoli → technical → ansar camp → mirpur 1 → sony hall → mirpur 2 → mirpur 10 → mirpur 11 → purobi → kalshi → ecb square → mes → shewra → kuril bishwa road → bashundhara → nadda → natun bazar → bashtola → shahjadpur → uttar badda bazar → badda → madhya badda → merul → rampura bridge → banasree → demra staff quarter",
     },
   ];
-  const routeRows = publishedRoutes.map((route) =>
-    '<tr><td><strong>' + escapeHtml(route.name) + '</strong></td>' +
-    '<td>' + escapeHtml(route.corridor) + '</td>' +
-    '<td>' + escapeHtml(route.stops) + '</td>' +
-    '<td><a href="' + escapeHtml(route.source) + '" target="_blank" rel="noopener noreferrer">Route listing \u2197</a></td></tr>'
-  ).join("");
+  const visibleRoutes = liveLoaded ? state.routes.slice(0, 12) : fallbackRoutes;
+  const routeRows = visibleRoutes.map((route) => {
+    const sequence = route.sequence || (routeStopMap.get(Number(route.route_id)) || []).join(" → ");
+    return '<tr><td><strong>' + escapeHtml(route.route_name) + '</strong></td>' +
+      '<td>' + escapeHtml(route.origin) + ' → ' + escapeHtml(route.destination) + '</td>' +
+      '<td>' + escapeHtml(sequence || "Stop sequence not returned by API") + '</td></tr>';
+  }).join("");
+  const fareMessage = state.fares.length
+    ? "Current fare records are available in the fare lookup."
+    : "No verified segment-fare records are loaded yet. Do not treat route listings or estimated fares as official fares.";
   return [
     '<section class="hero">',
       '<div class="hero-copy">',
-        '<p class="eyebrow">Dhaka \u00b7 Public transport</p>',
-        '<h1>A fair fare starts with knowing the right one.</h1>',
-        '<p>Check supported bus-fare records, report an overcharge, and follow your case from one simple place.</p>',
-        '<button class="button" data-page="fares">Check a bus fare <span aria-hidden="true">\u2192</span></button>',
+        '<p class="eyebrow">Dhaka · Public transport</p>',
+        '<h1>Know the route. Verify the fare.</h1>',
+        '<p>Browse source-listed Dhaka bus routes and stop sequences. Fare and vehicle details are shown only when supported by verifiable records.</p>',
+        '<button class="button" data-page="fares">View fare records <span aria-hidden="true">→</span></button>',
       '</div>',
       '<div class="hero-art" aria-hidden="true">',
         '<div class="route-line"></div>',
         '<div class="route-dot dot-one"></div><div class="route-dot dot-two"></div><div class="route-dot dot-three"></div>',
         '<div class="ticket">',
-          '<div class="ticket-label">' + (featuredFare ? "Current database fare" : "Fare lookup") + '</div>',
-          '<div class="ticket-amount">' + fareAmount + '</div>',
-          '<div class="ticket-route"><span></span><strong>' + boardingStop + '</strong><span>' + destinationStop + '</span></div>',
+          '<div class="ticket-label">Source-listed route catalogue</div>',
+          '<div class="ticket-amount">' + routeCount + '</div>',
+          '<div class="ticket-route"><span></span><strong>Dhaka routes</strong><span>' + stopCount + ' stops</span></div>',
         '</div>',
       '</div>',
     '</section>',
-    '<div class="section-heading"><div><p class="eyebrow eyebrow-dark">How we help</p><h2>One ride. Three simple steps.</h2></div></div>',
     '<section class="feature-grid">',
-      '<button class="feature-card" data-page="fares"><span class="feature-icon">01</span><h3>Look up your fare</h3><p>See database fare records for supported routes, stops, and journey dates.</p></button>',
-      '<button class="feature-card" data-page="file"><span class="feature-icon">02</span><h3>Report an overcharge</h3><p>Share your journey details and attach a photo of your ticket if you have one.</p></button>',
-      '<button class="feature-card" data-page="track"><span class="feature-icon">03</span><h3>Follow your case</h3><p>Use your unique tracking number and filing email to check the latest decision.</p></button>',
+      '<article class="feature-card"><span class="feature-icon">01</span><h3>' + routeCount + ' route listings</h3><p>Source-listed bus-service corridors in the route catalogue.</p></article>',
+      '<article class="feature-card"><span class="feature-icon">02</span><h3>' + stopCount + ' stop labels</h3><p>Distinct stop names preserved from the source listing.</p></article>',
+      '<article class="feature-card"><span class="feature-icon">03</span><h3>' + routeStopCount.toLocaleString("en-BD") + ' route-stop links</h3><p>Ordered stop membership across the listed routes.</p></article>',
     '</section>',
     '<section class="panel" style="margin-top:18px">',
-      '<div class="section-heading"><div><p class="eyebrow eyebrow-dark">Dhaka route references</p><h2>Publicly listed corridors</h2></div><span class="form-hint">Production snapshot \u00b7 3 Dec 2026</span></div>',
-      '<p class="muted">The live database currently reports 5 routes and 27 stops. The three added route references below are based on public route listings.</p>',
-      '<div class="table-wrap"><table><thead><tr><th>Operator / route</th><th>Corridor</th><th>Listed stop sequence</th><th>Source</th></tr></thead><tbody>',
+      '<div class="section-heading"><div><p class="eyebrow eyebrow-dark">Dhaka route catalogue</p><h2>Routes and their stop sequences</h2></div><span class="form-hint">' + (liveLoaded ? "Live database" : "Source snapshot") + '</span></div>',
+      '<p class="muted">Showing ' + Math.min(visibleRoutes.length, 12) + ' of ' + routeCount + ' route listings. The admin Route stops table contains the full ordered sequence for every route.</p>',
+      '<div class="table-wrap"><table><thead><tr><th>Bus service / route listing</th><th>Corridor</th><th>Ordered stops</th></tr></thead><tbody>',
         routeRows,
       '</tbody></table></div>',
-      '<p class="form-hint">These are public directory references, not BRTA-certified permits. The new routes do not yet have verified bus registrations or segment fare records. The existing demo fare rows must not be treated as official fares for these corridors.</p>',
+      '<p class="form-hint">Source: <a href="https://github.com/IamSAL/Dhaka-Bus-Route/blob/master/data_latest.txt" target="_blank" rel="noopener noreferrer">Dhaka bus route dataset</a>. This is a public/community listing, not BRTA-certified route-permit data or proof that every service is currently operating. Source spellings are preserved; fares, vehicle registrations, operator licences and operating status are not supplied by this dataset.</p>',
+      '<p class="form-hint">' + escapeHtml(fareMessage) + '</p>',
     '</section>',
-    '<section class="callout"><div><h3>Travel with confidence</h3><p>Your complaint is recorded for an administrator to review.</p></div><button class="button button-dark" data-page="file">File a dispute</button></section>',
+    '<section class="callout"><div><h3>Report a fare dispute</h3><p>Genuine complaints and evidence should come from passengers, not fabricated demo records.</p></div><button class="button button-dark" data-page="file">File a dispute</button></section>',
   ].join("");
 }
-
 
 function pageHead(kicker, title, description) {
   return `<div class="page-head"><p class="eyebrow">${escapeHtml(kicker)}</p><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p></div>`;

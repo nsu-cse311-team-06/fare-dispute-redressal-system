@@ -55,10 +55,21 @@ try {
 
     [IO.File]::WriteAllText($tempSql, $sql, (New-Object Text.UTF8Encoding($false)))
 
-    Write-Host "Importing approved schema and sample data into '$DatabaseName' using SQL..."
+    Write-Host "Importing approved schema into '$DatabaseName' using SQL..."
     Get-Content -LiteralPath $tempSql -Raw | & $mysql @connectionArgs
     if ($LASTEXITCODE -ne 0) {
         throw 'SQL import failed. The database may contain a partial import; inspect it before retrying.'
+    }
+
+    $catalogPath = Join-Path $repoRoot 'docker\real-dhaka-routes.sql'
+    if (-not (Test-Path -LiteralPath $catalogPath)) {
+        throw "Source-listed Dhaka route catalogue SQL not found: $catalogPath"
+    }
+
+    Write-Host 'Applying source-listed Dhaka route catalogue and removing known legacy demo rows using SQL...'
+    Get-Content -LiteralPath $catalogPath -Raw | & $mysql @connectionArgs $DatabaseName
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Dhaka route catalogue SQL failed. Inspect the database before retrying.'
     }
 
     $verification = @"
@@ -78,7 +89,7 @@ UNION ALL SELECT 'COMPLAINT_REVIEW', COUNT(*) FROM COMPLAINT_REVIEW;
     if ($LASTEXITCODE -ne 0) {
         throw 'Import completed, but the verification SELECT queries failed.'
     }
-    Write-Host 'Import and SQL verification completed.'
+    Write-Host 'Schema import, real route catalogue load, and SQL verification completed.'
 }
 finally {
     if (Test-Path -LiteralPath $tempSql) {

@@ -32,12 +32,12 @@ The project now includes **Fareline**, a responsive PHP/MySQL application built 
 
 - On the live Railway app, select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. On Pages, use **Open live Fareline** to reach the Railway app because static Pages cannot authenticate users. Public passenger registration cannot create administrator accounts.
 - There is no shared/default administrator password. To create or reset an administrator on Railway, connect to the Fareline service with `railway ssh --project <project-id> --environment production --service <service-id>`, then run `php scripts/create-admin.php` from `/var/www/html`. The script prompts for the account details; do not put the password in Git or a command.
-- Separate users have independent login sessions and can use the app concurrently. The live Railway database currently contains **5 routes and 27 stops**, verified through the live routes/stops API on 2026-12-03. This is the original 2-route/7-stop project seed plus 3 additional source-listed Dhaka routes. The database still has **4 bus rows and 5 fare rows** from the original demo seed; no bus registrations or segment fares were invented for the newly added routes. The 4 complaints, 3 evidence paths, and 3 review records are demo records. The sample account password hashes are placeholders, so create a real administrator account before signing in.
+- Separate users have independent login sessions and can use the app concurrently. The maintained import/deployment path now loads a source-listed Dhaka route catalogue: **146 route listings, 337 distinct stop labels, and 2,973 ordered route-stop links**. These counts are from the source dataset and are validated in a clean MariaDB test import. The dataset is a public/community listing, not BRTA-certified permits or confirmation that every service is currently operating. Synthetic users, buses, operator licence placeholders, fares, complaints, evidence paths, and reviews are no longer seeded. The USER table is populated only by genuine registrations; BUS_OPERATOR, BUS, and FARE remain empty until verified licence, vehicle, and official fare records are available; complaint and evidence tables are populated only by real passenger submissions.
 
 ### Run the database-backed demo locally
 
 1. Install XAMPP with MySQL/MariaDB and PHP 8.1+; start **MySQL** in the XAMPP Control Panel.
-2. Run the SQL-only import helper from the repository root: `powershell -ExecutionPolicy Bypass -File scripts\import-database.ps1`. It creates the database only if it does not already exist, corrects the sample bus identifiers in a temporary import copy, and prints SQL `COUNT(*)` verification results. It never edits the approved `fare_dispute_redressal.sql` file. Use `-Force` only when you intentionally want to drop and recreate an existing database after backing it up.
+2. Run the SQL-only import helper from the repository root: powershell -ExecutionPolicy Bypass -File scripts\import-database.ps1. It imports the approved schema through a temporary copy, then applies docker/real-dhaka-routes.sql to remove only known legacy demo rows and load the 146-route source catalogue. It prints SQL COUNT(*) verification results and never edits the approved fare_dispute_redressal.sql file. Use -Force only when you intentionally want to drop and recreate an existing database after backing it up.
 3. From the repository directory, start the PHP server in PowerShell:
 
    ```powershell
@@ -68,7 +68,7 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 - The `Fareline` service builds from the repository's root `Dockerfile` and deploys from `main`.
 - The `MySQL` service and PHP app run in Railway's Singapore region and communicate over Railway's private network.
 - Complaint evidence is stored in a persistent volume mounted at `/var/www/html/storage/uploads`, outside the public document root.
-- The container waits for MySQL on startup. If the database is absent or empty, it imports the approved `fare_dispute_redressal.sql` through a temporary stream that normalizes the four sample bus identifiers to fit the approved `VARCHAR(20)` column; the source SQL file remains unchanged. If it finds the complete 10-table, 4-view, 6-index, 7-trigger schema, it preserves existing records and runs `docker/seed-data.sql` followed by `docker/real-dhaka-routes.sql`. Both are idempotent SQL-only data reconciliations: the first restores missing project demo rows, and the second adds the three publicly listed Dhaka route/stop references without overwriting or deleting existing records. The route-reference migration uses explicit UNVERIFIED-SOURCE-* licence placeholders where public listings do not provide verifiable BRTA licence numbers. A partial or unexpected schema fails closed without running destructive SQL.
+- The container waits for MySQL on startup. If the database is absent or empty, it imports the approved fare_dispute_redressal.sql through a temporary stream that normalizes the four legacy sample bus identifiers to fit the approved VARCHAR(20) column; the source SQL file remains unchanged. If it finds the complete 10-table, 4-view, 6-index, 7-trigger schema, it preserves the schema and applies docker/real-dhaka-routes.sql. That idempotent SQL migration removes only identifiable legacy demo rows where safe, preserves records still referenced by non-demo complaints, and loads 146 source-listed routes, 337 stop labels, and 2,973 ordered route-stop links. docker/seed-data.sql is disabled and no longer inserts synthetic people, buses, fares, or complaints. The route dataset is public/community sourced, not BRTA-certified; no unverified operator licences, vehicle registrations, or segment fares are invented. A partial or unexpected schema fails closed.
 - The app's `/health` endpoint checks database connectivity. Database credentials are injected through Railway references and are not stored in Git.
 - Pushes to `main` trigger Railway deployments automatically. GitHub Pages publishes the separate static UI preview; a successful Pages deployment does not deploy or replace the Railway backend.
 
@@ -78,23 +78,18 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 
 ---
 
-## 🚌 Production Dhaka Route Reference Data
+## 🚌 Dhaka Route Catalogue and Data Provenance
 
-The live Railway database was populated with three additional Dhaka route records using repeatable SQL inserts. The live application API verified **5 total routes and 27 total stops** on **2026-12-03** (the original 2 routes and 7 stops plus the new route-reference records).
+The route-catalogue migration loads the source dataset's **146 route listings**, **337 distinct stop labels**, and **2,973 ordered route-stop links**. A clean MariaDB import test ran the migration twice and returned the same counts, confirming idempotence.
 
-| Added route | Publicly listed corridor | Listed stop sequence |
-|---|---|---|
-| Best Transport (15) | Mirpur 10 → Jatrabari | Mirpur 10 → Mirpur 14 → Kazipara → Sheorapara → Agargaon → Farmgate → Shahbag → Motijheel → Sayedabad → Jatrabari |
-| BRTC | Mirpur 12 → Motijheel | Mirpur 12 → Mirpur-10 → Agargaon → Farmgate → Shahbag → Motijheel |
-| Dhaka Nagar Paribahan | Abdullahpur → Motijheel | Abdullahpur → House Building → Uttara → Airport → Kuril → Banani → Mohakhali → Farmgate → Shahbag → Paltan → Motijheel |
+- Source: [IamSAL/Dhaka-Bus-Route — data_latest.txt](https://github.com/IamSAL/Dhaka-Bus-Route/blob/master/data_latest.txt)
+- The source provides bus-service labels, route-number labels where available, and ordered stop arrays.
+- Eleven blank stop entries in the source were skipped. Stop spelling variants were preserved rather than silently merged.
+- These are public/community route listings, not BRTA-certified route permits and not proof that every service is currently active.
+- The source does not provide verifiable vehicle registration numbers, BRTA operator licence numbers, exact stop-area attributes, current operating status, or stop-to-stop official fares.
+- Therefore the maintained import path leaves BUS_OPERATOR, BUS, and FARE empty until verified records are supplied. It also removes the old fabricated sample passengers, bus registrations, operator licence placeholders, fare amounts, complaint narratives, photo paths, and review history. Genuine users register themselves; complaints and evidence come from real passenger submissions.
+- The approved fare_dispute_redressal.sql schema/ERD file remains unchanged. The catalogue and legacy-demo cleanup are handled by the separate idempotent docker/real-dhaka-routes.sql migration.
 
-**Source quality and data limitations**
-
-- These are route sequences published in public Dhaka bus-route directories; they are reference listings, not BRTA-certified route permits. Sources: [Dhaka Bus Route directory](https://dhakabusroute.hiver.digital/), [Dhaka Nagar Paribahan route listing](https://allofbd.com/dhaka-nagar-paribahan/), and [Dhaka Bus Routes](https://www.dhakabusroutes.com/).
-- Operator rows were added to associate the route references with their named operators. Because the public listings do not establish verified BRTA licence numbers, the migration uses clearly marked UNVERIFIED-SOURCE-* placeholders rather than inventing licence data.
-- No vehicle registration numbers, operator phone numbers, passenger identities, or new fare amounts were fabricated.
-- Production still has **4 bus rows and 5 fare rows** from the original demonstration seed. Those records were not expanded for these new routes and must not be represented as verified bus assignments or official segment fares for the new corridors. The new routes need verified bus and fare records before those journeys can return an approved fare.
-- The original fare_dispute_redressal.sql schema/design file remains unchanged. The route data is added by the separate, idempotent docker/real-dhaka-routes.sql migration.
 
 ---
 
@@ -370,20 +365,15 @@ FROM v_complaint_details;
 
 For Railway, open the MySQL service and use its SQL Query tab. If the Query tab is not visible, enable Raw SQL Query Tab in Railway account feature flags. Run the read-only statements in docs/railway-verification.sql to inspect exact COUNT(*) results and the seeded rows.
 
-The following are **baseline local-import sample counts** from the approved project SQL and docker/seed-data.sql; they are not the current production totals after the separate Dhaka route-reference migration.
+After the route-catalogue migration, the expected starting data counts are:
 
-Expected sample data includes:
+- 10 base tables, 4 views, 6 project indexes, and 7 triggers
+- 146 source-listed routes
+- 337 source stop labels
+- 2,973 ordered route-stop links
+- 0 synthetic users, operators, buses, fares, complaints, complaint photos, or reviews
 
-- 10 tables
-- 4 views
-- 4 complaints
-- 5 current fares
-- 3 bus operators
-- 4 buses
-- 2 routes
-- 7 stops
-- 2 Admin users
-- 3 Passenger users
+The USER count increases only when real people register. Operator, vehicle, fare, complaint, evidence, and review rows are added only from verifiable documents or genuine app activity.
 
 ### 📋 Expected Object Counts
 
@@ -502,21 +492,11 @@ Do not re-import the entire SQL file to test one statement because the script re
 
 ---
 
-## 📦 Sample Data
+## 📦 Data Loading Policy
 
-The SQL script includes:
+The approved schema file contains historical sample fixtures for the original ERD demonstration. Do not import it manually by itself and then present those fixture rows as real transport records. Use scripts/import-database.ps1 for local setup or the Railway container startup path: both apply the separate route-catalogue migration after schema creation.
 
-- 2 Admin users and 3 Passenger users
-- 3 bus operators and 4 buses
-- 2 routes and 7 stops
-- Route-stop sequences
-- 5 current fare records
-- 4 complaints
-- Complaint photo paths
-- Administrator review history
-
-The sample `password_hash` values are placeholders for demonstration and are not production login passwords.
-
+The maintained data load intentionally contains no synthetic passenger identities, fake bus registrations, placeholder operator licences, invented fare amounts, complaint stories, photo paths, or administrator decisions. This keeps the live data honest while preserving the approved schema unchanged.
 ---
 
 ## 📂 Repository Files

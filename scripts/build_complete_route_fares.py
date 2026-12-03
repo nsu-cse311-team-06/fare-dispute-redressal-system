@@ -80,10 +80,10 @@ for route in routes:
   source_name='Published checkpoints + completed sequence' if mapping else 'Completed route stop sequence'
  result.append(data)
  if rid%10==0: print(f'Prepared {len(result)}/{len(routes)} routes',flush=True)
-# Validate all 100 routes and every ordered stop pair before writing SQL.
+# Validate every unique route and downstream stop pair before writing SQL.
 expected=sum(len(grouped[int(r['route_id'])])*(len(grouped[int(r['route_id'])])-1)//2 for r in routes)
 actual=sum(len(x['stops'])*(len(x['stops'])-1)//2 for x in result)
-assert len(result)==100 and actual==expected, (len(result),actual,expected)
+assert len(result)==len(routes) and len({int(r['route_id']) for r in result})==len(result) and actual==expected, (len(result),actual,expected)
 assert all(len(x['legs'])==len(x['stops'])-1 and all(Decimal(y['distance_km'])>0 for y in x['legs']) for x in result)
 LEGS.write_text(json.dumps({'source':'Published Dhaka route-distance data and completed route stop sequences','retrieved_at':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'rate_per_km':str(CITY_BUS_RATE),'minimum_fare':str(CITY_BUS_MINIMUM),'routes':result},ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 total=write_sql(result)

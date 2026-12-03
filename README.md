@@ -32,12 +32,12 @@ The project now includes **Fareline**, a responsive PHP/MySQL application built 
 
 - On the live Railway app, select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. On Pages, use **Open live Fareline** to reach the Railway app because static Pages cannot authenticate users. Public passenger registration cannot create administrator accounts.
 - There is no shared/default administrator password. To create or reset an administrator on Railway, connect to the Fareline service with `railway ssh --project <project-id> --environment production --service <service-id>`, then run `php scripts/create-admin.php` from `/var/www/html`. The script prompts for the account details; do not put the password in Git or a command.
-- Separate users have independent login sessions and can use the app concurrently. The maintained deployment loads 100 route records, 358 distinct stops, and 1,592 ordered route-stop links: 50 community-listed bus services plus 50 BRTA fare-chart route records. It also loads 50 operator/service records, 50 bus records with no fabricated registration numbers, 14,916 current route-distance fares (one for every downstream stop pair), 12 passenger scenario accounts, 20 linked complaint cases, 10 protected evidence images, and 15 administrator review records. Operator names and route stops come from public Dhaka transport datasets. Operator licence and vehicle registration columns remain NULL until verified values are available; no placeholder identifiers are displayed. Segment amounts use the complete route-distance schedule at Tk 2.70/km with a Tk 10 minimum. Passenger identities and complaint narratives are generated course scenarios, not actual individuals or real complaints.
+- Separate users have independent login sessions and can use the app concurrently. The maintained deployment loads 99 unique route records, 358 distinct stops, and 1,586 ordered route-stop links: 50 community-listed bus services plus 50 BRTA fare-chart route records. It also loads 50 operator/service records, 50 bus records with no fabricated registration numbers, 14,901 current route-distance fares (one for every downstream stop pair), 12 passenger scenario accounts, 20 linked complaint cases, 10 protected evidence images, and 15 administrator review records. Operator names and route stops come from public Dhaka transport datasets. Operator licence and vehicle registration columns remain NULL until verified values are available; no placeholder identifiers are displayed. Segment amounts use the complete route-distance schedule at Tk 2.70/km with a Tk 10 minimum. Passenger identities and complaint narratives are generated course scenarios, not actual individuals or real complaints.
 
 ### Run locally
 
 1. Install XAMPP with MySQL/MariaDB and PHP 8.1+; start **MySQL** in the XAMPP Control Panel.
-2. Run the SQL-only import helper from the repository root: powershell -ExecutionPolicy Bypass -File scripts\import-database.ps1. It imports the SQL schema, then applies docker/real-dhaka-routes.sql, docker/curated-dhaka-routes.sql, docker/nullable-identifiers.sql, docker/course-population.sql, and docker/map-calculated-fares.sql in order. The resulting dataset includes 100 routes, 358 stops, 1,592 ordered links, and a fare for every downstream stop pair. It checks that no route or stop pair is missing a current fare, runs transactional CRUD tests against all ten tables, and prints SQL COUNT(*) verification results. The import process reads the schema file without modifying it.
+2. Run the SQL-only import helper from the repository root: powershell -ExecutionPolicy Bypass -File scripts\import-database.ps1. It imports the SQL schema, then applies docker/real-dhaka-routes.sql, docker/curated-dhaka-routes.sql, docker/nullable-identifiers.sql, docker/course-population.sql, and docker/map-calculated-fares.sql in order. The resulting dataset includes 99 unique routes, 358 stops, 1,586 ordered links, and a fare for every downstream stop pair. It checks that no route or stop pair is missing a current fare, runs transactional CRUD tests against all ten tables, and prints SQL COUNT(*) verification results. The import process reads the schema file without modifying it.
 3. From the repository directory, start the PHP server in PowerShell:
 
    ```powershell
@@ -80,7 +80,7 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 
 ## Dhaka Route Catalogue and Fares
 
-The combined catalogue contains **100 route records, 358 distinct stops, and 1,592 ordered route-stop links**. The first 50 are community-maintained bus service listings; the next 50 are BRTA fare-chart route definitions. Source URLs and ordered stop sequences are retained in the data files under `scripts/` and `data/external-sources/`.
+The combined catalogue contains **99 unique route records, 358 distinct stops, and 1,586 ordered route-stop links**. The first 50 are community-maintained bus service listings; the next 50 are BRTA fare-chart route definitions. Source URLs and ordered stop sequences are retained in the data files under `scripts/` and `data/external-sources/`.
 
 - **Route sources:** [Dhaka Bus Route Directory](https://dhakabusroute.talukdaracademy.com.bd/buses), [Dhaka Bus Finder](https://dhaka-route-finder.vercel.app/), [Dhaka Bus Routes](https://www.dhakabusroutes.com/buses), [Bus Mama](https://busmama.app/en/buses), and the [BRTA Dhaka Metro fare-chart dataset](https://github.com/imamhossain94/dhaka-metro-area-bus-fare-list).
 - **Distance sources:** [Smart Route BD](https://smartroutebd.com/) route-distance pages and the published ordered route-stop sequences are used to build a complete distance schedule. Run `python -m scripts.build_complete_route_fares` to regenerate the complete schedule. The generated audit data is `scripts/map-route-legs.json`; source matching is retained in `scripts/route-map-distances.json`.
@@ -370,14 +370,14 @@ For Railway, the dashboard may not provide an interactive SQL editor for the MyS
 After the complete course population migration, the expected data counts are:
 
 - 10 base tables, 4 views, 6 project indexes, and 7 triggers
-- 100 route records: 50 community-listed services and 50 BRTA fare-chart corridors
+- 99 unique route records from 100 source listings: 50 community-listed services and 50 BRTA fare-chart corridors, with one duplicate journey consolidated
 - 358 distinct stop labels
-- 1,592 ordered route-stop links
+- 1,586 ordered route-stop links
 - 50 operator/service records and 50 bus records; unpublished licence and registration values remain `NULL` rather than using fabricated references
-- 14,916 current route-distance fares (one for every downstream stop pair), plus 100 historical course fare records
+- 14,901 current route-distance fares (one for every downstream stop pair), plus 98 historical course fare records
 - 12 passenger scenario accounts, 20 linked complaint scenarios, 10 generated evidence images, and 15 administrator reviews
 
-The passenger identities, complaint narratives, and ticket-style evidence are generated course scenarios. No route-listing codes, placeholder fleet numbers, or placeholder licence references are shown to passengers or administrators. The current fare schedule covers every downstream stop pair on all 100 routes. It applies Tk 2.70/km with a Tk 10 minimum using the complete route-distance schedule. The UI calls these calculated reference fares, not route-specific operator tariffs.
+The passenger identities, complaint narratives, and ticket-style evidence are generated course scenarios. No route-listing codes, placeholder fleet numbers, or placeholder licence references are shown to passengers or administrators. The current fare schedule covers every downstream stop pair on all 99 routes. It applies Tk 2.70/km with a Tk 10 minimum using the complete route-distance schedule. The UI calls these calculated reference fares, not route-specific operator tariffs.
 
 ### 📋 Expected Object Counts
 
@@ -390,10 +390,10 @@ The passenger identities, complaint narratives, and ticket-style evidence are ge
 | Users | 13 |
 | Bus operators | 50 |
 | Buses | 50 |
-| Routes | 100 |
+| Routes | 99 |
 | Stops | 358 |
-| Route-stop rows | 1,592 |
-| Fares | 15,016 total (14,916 current route-distance fares) |
+| Route-stop rows | 1,586 |
+| Fares | 14,999 total (14,901 current route-distance fares) |
 | Complaints | 20 |
 | Complaint photos | 10 |
 | Complaint reviews | 15 |

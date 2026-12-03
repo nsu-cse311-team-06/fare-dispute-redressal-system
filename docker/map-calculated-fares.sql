@@ -1,7 +1,7 @@
 -- Route-distance fares generated for every ordered Dhaka route stop pair.
 -- Calculation basis: Tk 2.70/km city-bus rate, minimum Tk 10.00.
 -- Existing fare history is retained; the current route schedule is refreshed idempotently.
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET @fareline_fare_basis = 'Route distance Tk 2.70/km';
 SET @fareline_map_admin_id = (SELECT user_id FROM `USER` WHERE role='Admin' ORDER BY user_id LIMIT 1);
 SET @fareline_sql = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='FARE' AND column_name='fare_basis')=0, 'ALTER TABLE FARE ADD COLUMN fare_basis VARCHAR(60) NOT NULL DEFAULT ''Admin-entered'', ADD COLUMN distance_km DECIMAL(8,2) NULL, ADD COLUMN rate_per_km DECIMAL(5,2) NULL', 'SELECT 1');
@@ -14,8 +14,8 @@ CREATE OR REPLACE VIEW v_current_fares AS SELECT f.fare_id,r.route_name,sf.stop_
 START TRANSACTION;
 UPDATE FARE SET fare_basis='Legacy course data',effective_to=DATE_SUB(CURRENT_DATE, INTERVAL 1 DAY) WHERE fare_basis='Admin-entered' AND effective_from='2026-09-22' AND effective_to IS NULL;
 UPDATE FARE SET effective_to=CASE WHEN effective_from<CURRENT_DATE THEN DATE_SUB(CURRENT_DATE, INTERVAL 1 DAY) ELSE CURRENT_DATE END WHERE fare_basis=@fareline_fare_basis AND effective_to IS NULL;
-CREATE TEMPORARY TABLE tmp_map_route_fares (route_name VARCHAR(100) NOT NULL, from_stop VARCHAR(100) NOT NULL, to_stop VARCHAR(100) NOT NULL, distance_km DECIMAL(8,2) NOT NULL, fare_amount DECIMAL(8,2) NOT NULL, rate_per_km DECIMAL(5,2) NOT NULL, PRIMARY KEY(route_name,from_stop,to_stop)) ENGINE=InnoDB;
-INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_amount,rate_per_km) VALUES
+CREATE TEMPORARY TABLE tmp_map_route_fares (route_name VARCHAR(100) NOT NULL, from_stop VARCHAR(100) NOT NULL, to_stop VARCHAR(100) NOT NULL, route_distance_km DECIMAL(8,2) NOT NULL, fare_amount DECIMAL(8,2) NOT NULL, fare_rate_per_km DECIMAL(5,2) NOT NULL, PRIMARY KEY(route_name,from_stop,to_stop)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Achim Paribahan: Gabtoli to Demra Staff Quarter','Gabtoli','Technical',0.90,10.00,2.70),
 ('Achim Paribahan: Gabtoli to Demra Staff Quarter','Gabtoli','Ansar Camp',1.80,10.00,2.70),
 ('Achim Paribahan: Gabtoli to Demra Staff Quarter','Gabtoli','Mirpur 1',2.70,10.00,2.70),
@@ -515,7 +515,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Active Paribahan: Shia Masjid to Abdullahpur','Mirpur 2','Azampur',16.33,44.09,2.70),
 ('Active Paribahan: Shia Masjid to Abdullahpur','Mirpur 2','House Building',16.83,45.44,2.70),
 ('Active Paribahan: Shia Masjid to Abdullahpur','Mirpur 2','Abdullahpur',17.73,47.87,2.70),
-('Active Paribahan: Shia Masjid to Abdullahpur','Mirpur 10','Mirpur 11',1.20,10.00,2.70),
+('Active Paribahan: Shia Masjid to Abdullahpur','Mirpur 10','Mirpur 11',1.20,10.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Active Paribahan: Shia Masjid to Abdullahpur','Mirpur 10','Purobi',2.95,10.00,2.70),
 ('Active Paribahan: Shia Masjid to Abdullahpur','Mirpur 10','Kalshi',4.70,12.69,2.70),
 ('Active Paribahan: Shia Masjid to Abdullahpur','Mirpur 10','ECB Square',6.40,17.28,2.70),
@@ -1015,7 +1016,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Airport Bangabandhu Avenue: Fulbaria to Abdullahpur','Bangla Motor','Sainik Club',4.34,11.72,2.70),
 ('Airport Bangabandhu Avenue: Fulbaria to Abdullahpur','Bangla Motor','Banani',4.96,13.39,2.70),
 ('Airport Bangabandhu Avenue: Fulbaria to Abdullahpur','Bangla Motor','Kakali',5.58,15.07,2.70),
-('Airport Bangabandhu Avenue: Fulbaria to Abdullahpur','Bangla Motor','Staff Road',6.20,16.74,2.70),
+('Airport Bangabandhu Avenue: Fulbaria to Abdullahpur','Bangla Motor','Staff Road',6.20,16.74,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Airport Bangabandhu Avenue: Fulbaria to Abdullahpur','Bangla Motor','MES',6.82,18.41,2.70),
 ('Airport Bangabandhu Avenue: Fulbaria to Abdullahpur','Bangla Motor','Shewra',7.44,20.09,2.70),
 ('Airport Bangabandhu Avenue: Fulbaria to Abdullahpur','Bangla Motor','Kuril Bishwa Road',8.06,21.76,2.70),
@@ -1515,7 +1517,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Ajmeri Glory: Sadarghat to Chandra','Nabisco','Chandra',29.21,78.87,2.70),
 ('Ajmeri Glory: Sadarghat to Chandra','Mohakhali','Sainik Club',1.00,10.00,2.70),
 ('Ajmeri Glory: Sadarghat to Chandra','Mohakhali','Banani',2.00,10.00,2.70),
-('Ajmeri Glory: Sadarghat to Chandra','Mohakhali','Kakali',2.80,10.00,2.70),
+('Ajmeri Glory: Sadarghat to Chandra','Mohakhali','Kakali',2.80,10.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Ajmeri Glory: Sadarghat to Chandra','Mohakhali','Staff Road',3.60,10.00,2.70),
 ('Ajmeri Glory: Sadarghat to Chandra','Mohakhali','MES',4.40,11.88,2.70),
 ('Ajmeri Glory: Sadarghat to Chandra','Mohakhali','Shewra',5.20,14.04,2.70),
@@ -2015,7 +2018,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Akash: Kadamtali to Tongi','Keraniganj','House Building',61.60,166.32,2.70),
 ('Akash: Kadamtali to Tongi','Keraniganj','Abdullahpur',63.80,172.26,2.70),
 ('Akash: Kadamtali to Tongi','Keraniganj','Tongi',66.00,178.20,2.70),
-('Akash: Kadamtali to Tongi','Babubazar','Naya Bazar',2.20,10.00,2.70),
+('Akash: Kadamtali to Tongi','Babubazar','Naya Bazar',2.20,10.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Akash: Kadamtali to Tongi','Babubazar','Golap Shah Mazar',4.40,11.88,2.70),
 ('Akash: Kadamtali to Tongi','Babubazar','GPO',6.60,17.82,2.70),
 ('Akash: Kadamtali to Tongi','Babubazar','Paltan',8.80,23.76,2.70),
@@ -2515,7 +2519,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Akik: Ansar Camp to Uttar Badda','Mirpur 2','Notun Bazar',13.60,36.72,2.70),
 ('Akik: Ansar Camp to Uttar Badda','Mirpur 2','Bashtola',14.13,38.15,2.70),
 ('Akik: Ansar Camp to Uttar Badda','Mirpur 2','Shahjadpur',14.66,39.58,2.70),
-('Akik: Ansar Camp to Uttar Badda','Mirpur 2','Uttar Badda',15.19,41.01,2.70),
+('Akik: Ansar Camp to Uttar Badda','Mirpur 2','Uttar Badda',15.19,41.01,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Akik: Ansar Camp to Uttar Badda','Mirpur 10','Mirpur 11',1.70,10.00,2.70),
 ('Akik: Ansar Camp to Uttar Badda','Mirpur 10','Purobi',3.30,10.00,2.70),
 ('Akik: Ansar Camp to Uttar Badda','Mirpur 10','Kalshi',4.90,13.23,2.70),
@@ -3015,7 +3020,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Al Makka: Motijheel to Mirpur 1','Paltan','Purobi',16.44,44.39,2.70),
 ('Al Makka: Motijheel to Mirpur 1','Paltan','Mirpur 10',18.37,49.60,2.70),
 ('Al Makka: Motijheel to Mirpur 1','Paltan','Mirpur 2',20.30,54.81,2.70),
-('Al Makka: Motijheel to Mirpur 1','Paltan','Mirpur 1',21.60,58.32,2.70),
+('Al Makka: Motijheel to Mirpur 1','Paltan','Mirpur 1',21.60,58.32,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Al Makka: Motijheel to Mirpur 1','Kakrail','Shantinagar',0.50,10.00,2.70),
 ('Al Makka: Motijheel to Mirpur 1','Kakrail','Malibagh Moor',1.00,10.00,2.70),
 ('Al Makka: Motijheel to Mirpur 1','Kakrail','Mouchak',2.38,10.00,2.70),
@@ -3515,7 +3521,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Alif: Mirpur 1 to Banasree','Kazipara','Merul',12.50,33.75,2.70),
 ('Alif: Mirpur 1 to Banasree','Kazipara','Rampura Bridge',13.75,37.13,2.70),
 ('Alif: Mirpur 1 to Banasree','Kazipara','Banasree',15.00,40.50,2.70),
-('Alif: Mirpur 1 to Banasree','Shewrapara','Agargaon',1.25,10.00,2.70),
+('Alif: Mirpur 1 to Banasree','Shewrapara','Agargaon',1.25,10.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Alif: Mirpur 1 to Banasree','Shewrapara','Bijoy Sarani',2.50,10.00,2.70),
 ('Alif: Mirpur 1 to Banasree','Shewrapara','Jahangir Gate',3.75,10.13,2.70),
 ('Alif: Mirpur 1 to Banasree','Shewrapara','Mohakhali',5.00,13.50,2.70),
@@ -4015,7 +4022,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Anabil Super: Sign Board to Gazipur Chourasta','Khilgaon','Tongi',48.40,130.68,2.70),
 ('Anabil Super: Sign Board to Gazipur Chourasta','Khilgaon','Station Road',50.60,136.62,2.70),
 ('Anabil Super: Sign Board to Gazipur Chourasta','Khilgaon','Mill Gate',52.80,142.56,2.70),
-('Anabil Super: Sign Board to Gazipur Chourasta','Khilgaon','Board Bazar',55.00,148.50,2.70),
+('Anabil Super: Sign Board to Gazipur Chourasta','Khilgaon','Board Bazar',55.00,148.50,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Anabil Super: Sign Board to Gazipur Chourasta','Khilgaon','Gazipur Bypass',57.20,154.44,2.70),
 ('Anabil Super: Sign Board to Gazipur Chourasta','Khilgaon','Gazipur Chourasta',59.40,160.38,2.70),
 ('Anabil Super: Sign Board to Gazipur Chourasta','Malibagh Railgate','Hazipara',2.20,10.00,2.70),
@@ -4515,7 +4523,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Arnob: Hemayetpur to Demra Staff Quarter','Bijoy Sarani','Banasree',6.75,18.23,2.70),
 ('Arnob: Hemayetpur to Demra Staff Quarter','Bijoy Sarani','Demra Staff Quarter',7.25,19.58,2.70),
 ('Arnob: Hemayetpur to Demra Staff Quarter','Jahangir Gate','Mohakhali',0.98,10.00,2.70),
-('Arnob: Hemayetpur to Demra Staff Quarter','Jahangir Gate','Wireless',1.68,10.00,2.70),
+('Arnob: Hemayetpur to Demra Staff Quarter','Jahangir Gate','Wireless',1.68,10.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Arnob: Hemayetpur to Demra Staff Quarter','Jahangir Gate','Gulshan 1',2.38,10.00,2.70),
 ('Arnob: Hemayetpur to Demra Staff Quarter','Jahangir Gate','Badda Link Road',3.08,10.00,2.70),
 ('Arnob: Hemayetpur to Demra Staff Quarter','Jahangir Gate','Madhya Badda',3.81,10.29,2.70),
@@ -5015,7 +5024,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Ashulia Classic: Nobinagar to Sat rasta','Banani','Chairman Bari',1.25,10.00,2.70),
 ('Ashulia Classic: Nobinagar to Sat rasta','Banani','Mohakhali',2.50,10.00,2.70),
 ('Ashulia Classic: Nobinagar to Sat rasta','Banani','Nabisco',3.75,10.13,2.70),
-('Ashulia Classic: Nobinagar to Sat rasta','Banani','Sat rasta',5.00,13.50,2.70),
+('Ashulia Classic: Nobinagar to Sat rasta','Banani','Sat rasta',5.00,13.50,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Ashulia Classic: Nobinagar to Sat rasta','Chairman Bari','Mohakhali',1.25,10.00,2.70),
 ('Ashulia Classic: Nobinagar to Sat rasta','Chairman Bari','Nabisco',2.50,10.00,2.70),
 ('Ashulia Classic: Nobinagar to Sat rasta','Chairman Bari','Sat rasta',3.75,10.13,2.70),
@@ -5515,7 +5525,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Ayat: Chiriyakhana to Kamalapur','Farmgate','Bangla Motor',2.50,10.00,2.70),
 ('Ayat: Chiriyakhana to Kamalapur','Farmgate','Mogbazar',3.75,10.13,2.70),
 ('Ayat: Chiriyakhana to Kamalapur','Farmgate','Mouchak',5.00,13.50,2.70),
-('Ayat: Chiriyakhana to Kamalapur','Farmgate','Malibagh Moor',6.25,16.88,2.70),
+('Ayat: Chiriyakhana to Kamalapur','Farmgate','Malibagh Moor',6.25,16.88,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Ayat: Chiriyakhana to Kamalapur','Farmgate','Rajarbag',7.50,20.25,2.70),
 ('Ayat: Chiriyakhana to Kamalapur','Farmgate','Kamalapur',8.75,23.63,2.70),
 ('Ayat: Chiriyakhana to Kamalapur','Kawran Bazar','Bangla Motor',1.25,10.00,2.70),
@@ -6015,7 +6026,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Baipail to Keraniganj (New Jail)','Azimpur','Khilkhet',5.10,13.77,2.70),
 ('Baipail to Keraniganj (New Jail)','Azimpur','Bishwo Road',6.00,16.20,2.70),
 ('Baipail to Keraniganj (New Jail)','Azimpur','Staff Road',8.00,21.60,2.70),
-('Baipail to Keraniganj (New Jail)','Azimpur','kakoli',10.00,27.00,2.70),
+('Baipail to Keraniganj (New Jail)','Azimpur','kakoli',10.00,27.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Baipail to Keraniganj (New Jail)','Azimpur','Mohakhali',11.80,31.86,2.70),
 ('Baipail to Keraniganj (New Jail)','Azimpur','Farmgate',14.70,39.69,2.70),
 ('Baipail to Keraniganj (New Jail)','Azimpur','Shahbag',17.10,46.17,2.70),
@@ -6515,7 +6527,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Balaka: Sayedabad to Gazipur Chourasta','Kakali','Airport',2.93,10.00,2.70),
 ('Balaka: Sayedabad to Gazipur Chourasta','Kakali','Jashimuddin (Uttara)',3.09,10.00,2.70),
 ('Balaka: Sayedabad to Gazipur Chourasta','Kakali','Rajlakshmi',3.25,10.00,2.70),
-('Balaka: Sayedabad to Gazipur Chourasta','Kakali','Azampur',3.41,10.00,2.70),
+('Balaka: Sayedabad to Gazipur Chourasta','Kakali','Azampur',3.41,10.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Balaka: Sayedabad to Gazipur Chourasta','Kakali','House Building',3.57,10.00,2.70),
 ('Balaka: Sayedabad to Gazipur Chourasta','Kakali','Abdullahpur',3.73,10.07,2.70),
 ('Balaka: Sayedabad to Gazipur Chourasta','Kakali','Tongi',3.89,10.50,2.70),
@@ -7015,7 +7028,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Basumati Transport: Gabtoli Bridge Par to Gazipur Chourasta','Shewra','Board Bazar',9.75,26.33,2.70),
 ('Basumati Transport: Gabtoli Bridge Par to Gazipur Chourasta','Shewra','Gazipur Chourasta',10.30,27.81,2.70),
 ('Basumati Transport: Gabtoli Bridge Par to Gazipur Chourasta','Kuril Bishwa Road','Khilkhet',0.84,10.00,2.70),
-('Basumati Transport: Gabtoli Bridge Par to Gazipur Chourasta','Kuril Bishwa Road','Airport',5.04,13.61,2.70),
+('Basumati Transport: Gabtoli Bridge Par to Gazipur Chourasta','Kuril Bishwa Road','Airport',5.04,13.61,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Basumati Transport: Gabtoli Bridge Par to Gazipur Chourasta','Kuril Bishwa Road','Jashimuddin (Uttara)',5.41,14.61,2.70),
 ('Basumati Transport: Gabtoli Bridge Par to Gazipur Chourasta','Kuril Bishwa Road','Rajlakshmi',5.78,15.61,2.70),
 ('Basumati Transport: Gabtoli Bridge Par to Gazipur Chourasta','Kuril Bishwa Road','Azampur',6.15,16.61,2.70),
@@ -7515,7 +7529,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Best Satabdi AC: Azimpur to Diabari','Jahangir Gate','Mohakhali',0.10,10.00,2.70),
 ('Best Satabdi AC: Azimpur to Diabari','Jahangir Gate','Chairman Bari',1.10,10.00,2.70),
 ('Best Satabdi AC: Azimpur to Diabari','Jahangir Gate','Sainik Club',1.20,10.00,2.70),
-('Best Satabdi AC: Azimpur to Diabari','Jahangir Gate','Banani',1.30,10.00,2.70),
+('Best Satabdi AC: Azimpur to Diabari','Jahangir Gate','Banani',1.30,10.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Best Satabdi AC: Azimpur to Diabari','Jahangir Gate','Kakali',1.40,10.00,2.70),
 ('Best Satabdi AC: Azimpur to Diabari','Jahangir Gate','Staff Road',1.50,10.00,2.70),
 ('Best Satabdi AC: Azimpur to Diabari','Jahangir Gate','MES',2.50,10.00,2.70),
@@ -8015,7 +8030,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Bhuiyan Paribahan: Japan Garden City to Abdullahpur','Old Airport','Chairman Bari',3.36,10.00,2.70),
 ('Bhuiyan Paribahan: Japan Garden City to Abdullahpur','Old Airport','Sainik Club',4.48,12.10,2.70),
 ('Bhuiyan Paribahan: Japan Garden City to Abdullahpur','Old Airport','Kakali',5.60,15.12,2.70),
-('Bhuiyan Paribahan: Japan Garden City to Abdullahpur','Old Airport','Banani',6.72,18.14,2.70),
+('Bhuiyan Paribahan: Japan Garden City to Abdullahpur','Old Airport','Banani',6.72,18.14,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Bhuiyan Paribahan: Japan Garden City to Abdullahpur','Old Airport','Staff Road',7.84,21.17,2.70),
 ('Bhuiyan Paribahan: Japan Garden City to Abdullahpur','Old Airport','MES',8.96,24.19,2.70),
 ('Bhuiyan Paribahan: Japan Garden City to Abdullahpur','Old Airport','Shewra',10.08,27.22,2.70),
@@ -8515,7 +8531,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Bikalpa Bus City Super Service: Mirpur 12 to Dhakeshwari','Pallabi','Kalabagan',17.50,47.25,2.70),
 ('Bikalpa Bus City Super Service: Mirpur 12 to Dhakeshwari','Pallabi','City College',18.75,50.63,2.70),
 ('Bikalpa Bus City Super Service: Mirpur 12 to Dhakeshwari','Pallabi','New Market',20.00,54.00,2.70),
-('Bikalpa Bus City Super Service: Mirpur 12 to Dhakeshwari','Pallabi','Nilkhet',21.25,57.38,2.70),
+('Bikalpa Bus City Super Service: Mirpur 12 to Dhakeshwari','Pallabi','Nilkhet',21.25,57.38,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Bikalpa Bus City Super Service: Mirpur 12 to Dhakeshwari','Pallabi','Azimpur',22.50,60.75,2.70),
 ('Bikalpa Bus City Super Service: Mirpur 12 to Dhakeshwari','Pallabi','Dhakeshwari',23.75,64.13,2.70),
 ('Bikalpa Bus City Super Service: Mirpur 12 to Dhakeshwari','Purobi','Mirpur 11',1.25,10.00,2.70),
@@ -9015,7 +9032,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Bikash Paribahan: Sign Board to Dhour','Nilkhet','Mohakhali',11.25,30.38,2.70),
 ('Bikash Paribahan: Sign Board to Dhour','Nilkhet','Chairman Bari',12.50,33.75,2.70),
 ('Bikash Paribahan: Sign Board to Dhour','Nilkhet','Sainik Club',13.75,37.13,2.70),
-('Bikash Paribahan: Sign Board to Dhour','Nilkhet','Banani',15.00,40.50,2.70),
+('Bikash Paribahan: Sign Board to Dhour','Nilkhet','Banani',15.00,40.50,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Bikash Paribahan: Sign Board to Dhour','Nilkhet','Kakali',16.25,43.88,2.70),
 ('Bikash Paribahan: Sign Board to Dhour','Nilkhet','Staff Road',17.50,47.25,2.70),
 ('Bikash Paribahan: Sign Board to Dhour','Nilkhet','MES',18.75,50.63,2.70),
@@ -9515,7 +9533,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Bikash: Azimpur to Kamarpara','Kakali','Khilkhet',0.08,10.00,2.70),
 ('Bikash: Azimpur to Kamarpara','Kakali','Airport',0.12,10.00,2.70),
 ('Bikash: Azimpur to Kamarpara','Kakali','Abdullahpur',0.16,10.00,2.70),
-('Bikash: Azimpur to Kamarpara','Kakali','Kamarpara',2.36,10.00,2.70),
+('Bikash: Azimpur to Kamarpara','Kakali','Kamarpara',2.36,10.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Bikash: Azimpur to Kamarpara','Kuril Bishwa Road','Khilkhet',0.04,10.00,2.70),
 ('Bikash: Azimpur to Kamarpara','Kuril Bishwa Road','Airport',0.08,10.00,2.70),
 ('Bikash: Azimpur to Kamarpara','Kuril Bishwa Road','Abdullahpur',0.12,10.00,2.70),
@@ -9682,21 +9701,6 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Bonoshri to Mohammadpur (Asad Avenue) Shia Mosque','Agargaon','Shyamoli Ring Road',2.60,10.00,2.70),
 ('Bonoshri to Mohammadpur (Asad Avenue) Shia Mosque','Agargaon','Mohammadpur Shia Mosque',4.10,11.07,2.70),
 ('Bonoshri to Mohammadpur (Asad Avenue) Shia Mosque','Shyamoli Ring Road','Mohammadpur Shia Mosque',1.50,10.00,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Bonoshri','Rampura',2.50,10.00,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Bonoshri','Mohakhali',10.20,27.54,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Bonoshri','Agargaon',14.10,38.07,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Bonoshri','Shyamoli Ring Road',16.70,45.09,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Bonoshri','Mohammadpur Shia Mosque',18.20,49.14,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Rampura','Mohakhali',7.70,20.79,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Rampura','Agargaon',11.60,31.32,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Rampura','Shyamoli Ring Road',14.20,38.34,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Rampura','Mohammadpur Shia Mosque',15.70,42.39,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Mohakhali','Agargaon',3.90,10.53,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Mohakhali','Shyamoli Ring Road',6.50,17.55,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Mohakhali','Mohammadpur Shia Mosque',8.00,21.60,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Agargaon','Shyamoli Ring Road',2.60,10.00,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Agargaon','Mohammadpur Shia Mosque',4.10,11.07,2.70),
-('Bonoshri to Mohammadpur Shia Mosque','Shyamoli Ring Road','Mohammadpur Shia Mosque',1.50,10.00,2.70),
 ('BRTC Articulated: Balughat to Motijheel','Balughat','Cantonment',1.25,10.00,2.70),
 ('BRTC Articulated: Balughat to Motijheel','Balughat','Bijoy Sarani',2.50,10.00,2.70),
 ('BRTC Articulated: Balughat to Motijheel','Balughat','Farmgate',3.75,10.13,2.70),
@@ -10030,7 +10034,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('BRTC: Gabtoli Bridge Par to Gazipur Chourasta','Tongi','Mill Gate',0.55,10.00,2.70),
 ('BRTC: Gabtoli Bridge Par to Gazipur Chourasta','Tongi','Board Bazar',1.10,10.00,2.70),
 ('BRTC: Gabtoli Bridge Par to Gazipur Chourasta','Tongi','Gazipur Bypass',1.65,10.00,2.70),
-('BRTC: Gabtoli Bridge Par to Gazipur Chourasta','Tongi','Gazipur Chourasta',2.20,10.00,2.70),
+('BRTC: Gabtoli Bridge Par to Gazipur Chourasta','Tongi','Gazipur Chourasta',2.20,10.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('BRTC: Gabtoli Bridge Par to Gazipur Chourasta','Mill Gate','Board Bazar',0.55,10.00,2.70),
 ('BRTC: Gabtoli Bridge Par to Gazipur Chourasta','Mill Gate','Gazipur Bypass',1.10,10.00,2.70),
 ('BRTC: Gabtoli Bridge Par to Gazipur Chourasta','Mill Gate','Gazipur Chourasta',1.65,10.00,2.70),
@@ -10530,7 +10535,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('BRTC: Madanpur to Savar','Jatrabari','Bangla Motor',12.96,34.99,2.70),
 ('BRTC: Madanpur to Savar','Jatrabari','Kawran Bazar',14.40,38.88,2.70),
 ('BRTC: Madanpur to Savar','Jatrabari','Farmgate',15.84,42.77,2.70),
-('BRTC: Madanpur to Savar','Jatrabari','Khamar Bari',17.28,46.66,2.70),
+('BRTC: Madanpur to Savar','Jatrabari','Khamar Bari',17.28,46.66,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('BRTC: Madanpur to Savar','Jatrabari','Asad gate',18.72,50.54,2.70),
 ('BRTC: Madanpur to Savar','Jatrabari','College Gate',20.16,54.43,2.70),
 ('BRTC: Madanpur to Savar','Jatrabari','Shishu Mela',21.60,58.32,2.70),
@@ -11030,7 +11036,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('BRTC: Mohammadpur to Motijheel','Gulistan','Motijheel',1.30,10.00,2.70),
 ('BRTC: Motijheel to Abdullahpur','Motijheel','Gulistan',0.50,10.00,2.70),
 ('BRTC: Motijheel to Abdullahpur','Motijheel','GPO',1.00,10.00,2.70),
-('BRTC: Motijheel to Abdullahpur','Motijheel','Paltan',1.50,10.00,2.70),
+('BRTC: Motijheel to Abdullahpur','Motijheel','Paltan',1.50,10.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('BRTC: Motijheel to Abdullahpur','Motijheel','Kakrail',2.00,10.00,2.70),
 ('BRTC: Motijheel to Abdullahpur','Motijheel','Shantinagar',2.50,10.00,2.70),
 ('BRTC: Motijheel to Abdullahpur','Motijheel','Malibagh Moor',3.00,10.00,2.70),
@@ -11530,7 +11537,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('BRTC: Motijheel to Chandra','High Court','Zirani Bazar',37.40,100.98,2.70),
 ('BRTC: Motijheel to Chandra','High Court','Chandra',39.60,106.92,2.70),
 ('BRTC: Motijheel to Chandra','Matsya Bhaban','Shahbag',2.20,10.00,2.70),
-('BRTC: Motijheel to Chandra','Matsya Bhaban','Bangla Motor',4.40,11.88,2.70),
+('BRTC: Motijheel to Chandra','Matsya Bhaban','Bangla Motor',4.40,11.88,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('BRTC: Motijheel to Chandra','Matsya Bhaban','Kawran Bazar',6.60,17.82,2.70),
 ('BRTC: Motijheel to Chandra','Matsya Bhaban','Farmgate',8.80,23.76,2.70),
 ('BRTC: Motijheel to Chandra','Matsya Bhaban','Khamar Bari',11.00,29.70,2.70),
@@ -12030,7 +12038,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('BRTC: Motijheel to Tongi','Kuril Bishwa Road','Rajlakshmi',8.80,23.76,2.70),
 ('BRTC: Motijheel to Tongi','Kuril Bishwa Road','Azampur',11.00,29.70,2.70),
 ('BRTC: Motijheel to Tongi','Kuril Bishwa Road','House Building',13.20,35.64,2.70),
-('BRTC: Motijheel to Tongi','Kuril Bishwa Road','Abdullahpur',15.40,41.58,2.70),
+('BRTC: Motijheel to Tongi','Kuril Bishwa Road','Abdullahpur',15.40,41.58,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('BRTC: Motijheel to Tongi','Kuril Bishwa Road','Tongi',17.60,47.52,2.70),
 ('BRTC: Motijheel to Tongi','Khilkhet','Airport',2.20,10.00,2.70),
 ('BRTC: Motijheel to Tongi','Khilkhet','Jashimuddin (Uttara)',4.40,11.88,2.70),
@@ -12530,7 +12539,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('D Link: Fulbaria to Dhamra','Nilkhet','City College',2.50,10.00,2.70),
 ('D Link: Fulbaria to Dhamra','Nilkhet','Kalabagan',3.75,10.13,2.70),
 ('D Link: Fulbaria to Dhamra','Nilkhet','Dhanmondi 32',5.00,13.50,2.70),
-('D Link: Fulbaria to Dhamra','Nilkhet','Dhanmondi 27',6.25,16.88,2.70),
+('D Link: Fulbaria to Dhamra','Nilkhet','Dhanmondi 27',6.25,16.88,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('D Link: Fulbaria to Dhamra','Nilkhet','Asad gate',7.50,20.25,2.70),
 ('D Link: Fulbaria to Dhamra','Nilkhet','College Gate',8.75,23.63,2.70),
 ('D Link: Fulbaria to Dhamra','Nilkhet','Shishu Mela',10.00,27.00,2.70),
@@ -13030,7 +13040,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Fulbaria to Khasiakhali Beribadh','Fulbaria','Bangonagar',33.30,89.91,2.70),
 ('Fulbaria to Khasiakhali Beribadh','Fulbaria','Shurganj',34.80,93.96,2.70),
 ('Fulbaria to Khasiakhali Beribadh','Fulbaria','Bagmara',35.20,95.04,2.70),
-('Fulbaria to Khasiakhali Beribadh','Fulbaria','Nawabganj',36.10,97.47,2.70),
+('Fulbaria to Khasiakhali Beribadh','Fulbaria','Nawabganj',36.10,97.47,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Fulbaria to Khasiakhali Beribadh','Fulbaria','Majhir Kanda',39.40,106.38,2.70),
 ('Fulbaria to Khasiakhali Beribadh','Fulbaria','Bandura',42.00,113.40,2.70),
 ('Fulbaria to Khasiakhali Beribadh','Fulbaria','Baruakhali',47.80,129.06,2.70),
@@ -13530,7 +13541,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Madanganj to Azimpur','Press Club','Nilkhet',3.60,10.00,2.70),
 ('Madanganj to Azimpur','Press Club','Azimpur',4.20,11.34,2.70),
 ('Madanganj to Azimpur','Shahbag','Nilkhet',1.90,10.00,2.70),
-('Madanganj to Azimpur','Shahbag','Azimpur',2.50,10.00,2.70),
+('Madanganj to Azimpur','Shahbag','Azimpur',2.50,10.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Madanganj to Azimpur','Nilkhet','Azimpur',0.60,10.00,2.70),
 ('Madanpur to Abdullahpur','Madanpur','Motijheel',5.57,15.04,2.70),
 ('Madanpur to Abdullahpur','Madanpur','Malibagh',11.14,30.08,2.70),
@@ -14030,7 +14042,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Mohammadpur to House Building','Mohammadpur','House Building',20.50,55.35,2.70),
 ('Mohammadpur to House Building','Town Hall','Asad gate',1.00,10.00,2.70),
 ('Mohammadpur to House Building','Town Hall','Farmgate',2.50,10.00,2.70),
-('Mohammadpur to House Building','Town Hall','Mohakhali',5.60,15.12,2.70),
+('Mohammadpur to House Building','Town Hall','Mohakhali',5.60,15.12,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Mohammadpur to House Building','Town Hall','Titumir College',6.40,17.28,2.70),
 ('Mohammadpur to House Building','Town Hall','Gulshan-1',7.40,19.98,2.70),
 ('Mohammadpur to House Building','Town Hall','Middle Badda',8.30,22.41,2.70),
@@ -14530,7 +14543,8 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Sayedabad to Balughat','UBL','Shahbag',1.80,10.00,2.70),
 ('Sayedabad to Balughat','UBL','Farmgate',4.10,11.07,2.70),
 ('Sayedabad to Balughat','UBL','Balughat',11.20,30.24,2.70),
-('Sayedabad to Balughat','Press Club','Shahbag',1.20,10.00,2.70),
+('Sayedabad to Balughat','Press Club','Shahbag',1.20,10.00,2.70);
+INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Sayedabad to Balughat','Press Club','Farmgate',3.50,10.00,2.70),
 ('Sayedabad to Balughat','Press Club','Balughat',10.60,28.62,2.70),
 ('Sayedabad to Balughat','Shahbag','Farmgate',2.30,10.00,2.70),
@@ -14933,7 +14947,7 @@ INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,distance_km,fare_a
 ('Zoo to Victoria Park','Press Club','Victoria Park',3.40,10.00,2.70),
 ('Zoo to Victoria Park','Gulistan','Victoria Park',2.30,10.00,2.70);
 INSERT INTO FARE (route_id,from_stop_id,to_stop_id,approved_fare,effective_from,effective_to,managed_by,fare_basis,distance_km,rate_per_km)
-SELECT r.route_id,sf.stop_id,st.stop_id,t.fare_amount,CURRENT_DATE,NULL,@fareline_map_admin_id,@fareline_fare_basis,t.distance_km,t.rate_per_km
+SELECT r.route_id,sf.stop_id,st.stop_id,t.fare_amount,CURRENT_DATE,NULL,@fareline_map_admin_id,@fareline_fare_basis,t.route_distance_km,t.fare_rate_per_km
 FROM tmp_map_route_fares t JOIN ROUTE r ON r.route_name=t.route_name
 JOIN STOP sf ON LOWER(TRIM(sf.stop_name))=LOWER(TRIM(t.from_stop))
 JOIN STOP st ON LOWER(TRIM(st.stop_name))=LOWER(TRIM(t.to_stop))

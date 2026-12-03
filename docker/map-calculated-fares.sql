@@ -13,7 +13,9 @@ PREPARE fareline_stmt FROM @fareline_sql; EXECUTE fareline_stmt; DEALLOCATE PREP
 CREATE OR REPLACE VIEW v_current_fares AS SELECT f.fare_id,r.route_name,sf.stop_name AS boarding_stop,st.stop_name AS destination_stop,f.approved_fare,f.fare_basis,f.distance_km,f.rate_per_km,f.effective_from,f.effective_to FROM FARE f JOIN ROUTE r ON r.route_id=f.route_id JOIN STOP sf ON sf.stop_id=f.from_stop_id JOIN STOP st ON st.stop_id=f.to_stop_id WHERE f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE());
 START TRANSACTION;
 UPDATE FARE SET fare_basis='Legacy course data',effective_to=DATE_SUB(CURRENT_DATE, INTERVAL 1 DAY) WHERE fare_basis='Admin-entered' AND effective_from='2026-09-22' AND effective_to IS NULL;
-UPDATE FARE SET effective_to=CASE WHEN effective_from<CURRENT_DATE THEN DATE_SUB(CURRENT_DATE, INTERVAL 1 DAY) ELSE CURRENT_DATE END WHERE fare_basis=@fareline_fare_basis AND effective_to IS NULL;
+UPDATE FARE SET effective_to=DATE_SUB(CURRENT_DATE, INTERVAL 1 DAY) WHERE fare_basis=@fareline_fare_basis AND effective_to IS NULL AND effective_from<CURRENT_DATE;
+-- Same-day fares remain active; repair rows closed by the previous migration.
+UPDATE FARE SET effective_to=NULL WHERE fare_basis=@fareline_fare_basis AND effective_from=CURRENT_DATE AND effective_to=CURRENT_DATE;
 CREATE TEMPORARY TABLE tmp_map_route_fares (route_name VARCHAR(100) NOT NULL, from_stop VARCHAR(100) NOT NULL, to_stop VARCHAR(100) NOT NULL, route_distance_km DECIMAL(8,2) NOT NULL, fare_amount DECIMAL(8,2) NOT NULL, fare_rate_per_km DECIMAL(5,2) NOT NULL, PRIMARY KEY(route_name,from_stop,to_stop)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO tmp_map_route_fares (route_name,from_stop,to_stop,route_distance_km,fare_amount,fare_rate_per_km) VALUES
 ('Achim Paribahan: Gabtoli to Demra Staff Quarter','Gabtoli','Technical',0.90,10.00,2.70),

@@ -1,94 +1,125 @@
-# Fareline ? Lab PC SQL Demo (Railway / Option A)
+# Fareline — Lab PC SQL Practical (Railway / Option A)
 
 ## What this setup does
 
-- The live PHP application stays on Railway: https://fareline-production.up.railway.app/
-- The MySQL database stays on Railway. No local MySQL server or local copy of the database is needed on the lab PC.
-- You execute real MySQL statements from a SQL editor on the lab PC. The queries run against the same database used by the live website.
-- The SQL practical uses SELECT, INSERT, UPDATE, and DELETE on all 10 project tables. It verifies each stage and rolls back its temporary test rows, preserving the course dataset.
+- The live PHP application runs on Railway: https://fareline-production.up.railway.app/
+- The MySQL database also runs on Railway. The lab PC connects to that same production database.
+- Use the **XAMPP MySQL command-line client already installed on the lab PC**. No additional SQL editor is required.
+- Do not start the lab PC's local MySQL service. The XAMPP client connects over the network to Railway.
+- The practical executes actual MySQL SELECT, INSERT, UPDATE, and DELETE statements on all 10 project tables. The CRUD test verifies each stage and rolls back its temporary rows.
 
-## 1. Get a SQL editor on the lab PC
+## 1. Get the project SQL files on the lab PC
 
-Use HeidiSQL portable (no local database server required): https://www.heidisql.com/download.php
+Clone or download the repository:
+https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system
 
-Download/run HeidiSQL on the lab PC. You do not need to install XAMPP or start a local MySQL service. XAMPP's mysql.exe command-line client also works if it is already installed.
+Keep the repository folder on the lab PC. It must contain:
+- scripts/lab-verify.sql
+- scripts/lab-crud.sql
+- scripts/lab-create-user.sql
+
+For example, assume the folder is C:\Users\Student\Documents\fare-dispute-redressal-system. Replace this sample path with the actual folder in the SOURCE commands below.
 
 ## 2. Get the Railway database connection details
 
-Sign in to Railway and open this project:
-
+Open the Railway project:
 https://railway.com/project/b363abd9-ec5b-4823-ba9f-b4683e7f86e6
 
 1. Select the production environment.
-2. Open the MySQL service.
-3. Open Variables. Keep this page private; never copy passwords into GitHub, screenshots, or a public chat.
-4. Note MYSQLUSER and MYSQLPASSWORD.
-5. Open the Fareline service ? Variables and note DB_NAME (the database name used by the website). The current SQL scripts use fare_dispute_db; if your DB_NAME differs, replace that database name in the SQL files before running them.
-6. The public SQL endpoint is centerbeam.proxy.rlwy.net, port 38084, forwarding to MySQL port 3306. The TCP proxy is enabled for the lab connection.
+2. Open the MySQL service, then Variables.
+3. Privately note MYSQLUSER and MYSQLPASSWORD. Never paste the password into GitHub, screenshots, or a public chat.
+4. Open the Fareline service, then Variables, and note DB_NAME. The SQL files currently use fare_dispute_db. If DB_NAME differs, update the USE fare_dispute_db; line at the top of each lab SQL file before executing it.
+5. Public MySQL TCP endpoint:
+   - Host: centerbeam.proxy.rlwy.net
+   - Port: 38084
+   - Destination: MySQL port 3306
 
-## 3. Connect HeidiSQL to Railway
+The TCP proxy must remain enabled during the practical.
 
-Create a new session with these settings:
+## 3. Connect using XAMPP's MySQL client
 
-| Setting | Value |
-|---|---|
-| Network type | MySQL (TCP/IP) |
-| Hostname / IP | centerbeam.proxy.rlwy.net |
-| User | MYSQLUSER from Railway MySQL Variables |
-| Password | MYSQLPASSWORD from Railway MySQL Variables |
-| Port | 38084 |
-| Database | DB_NAME from Fareline Variables |
-| Client character set | utf8mb4 |
+On the lab PC, open Command Prompt and run:
 
-Click Open. This connects to Railway, not localhost. If the connection fails, check that the TCP proxy is still active, the host and port are exact, and the username/password were copied from the MySQL service (not the Fareline service).
+    cd /d C:\xampp\mysql\bin
+    mysql.exe --host=centerbeam.proxy.rlwy.net --port=38084 --user=MYSQLUSER --password --default-character-set=utf8mb4
 
-## 4. (Recommended) Create a restricted lab SQL account
+Replace MYSQLUSER with the exact value from Railway's MySQL Variables. When prompted, type MYSQLPASSWORD. The password will not be displayed while typing.
 
-Do not use the MySQL administrator account for the actual presentation if you can avoid it.
+If XAMPP is installed elsewhere, change the cd path to that installation's mysql\bin directory. This workflow does not require starting MySQL in the XAMPP Control Panel.
 
-1. First connect once with MYSQLUSER / MYSQLPASSWORD.
-2. Open scripts/lab-create-user.sql in HeidiSQL's query editor.
-3. Replace both occurrences of REPLACE_WITH_A_LONG_RANDOM_PASSWORD with the same long random password. Do not commit the edited file.
-4. Execute the SQL.
-5. Create a second HeidiSQL session using username fareline_lab and the password you just set. Keep the same host, port, and database.
-6. Use this restricted account for the rest of the demo. It has only SELECT, INSERT, UPDATE, and DELETE permissions on the project database.
+After the MySQL prompt appears, run:
 
-If Railway's MySQL administrator does not permit CREATE USER or GRANT, keep the administrator session private and use it only for the practical.
+    USE fare_dispute_db;
+    SELECT DATABASE();
+    SHOW TABLES;
 
-## 5. Run the SQL verification
+If the database does not exist, stop and check DB_NAME in the Fareline service Variables. Do not create a second database.
 
-Open scripts/lab-verify.sql in HeidiSQL and execute it.
+This connection is to Railway, not localhost. The lab PC's local MySQL server is not used.
 
-It displays:
-- All 10 table row counts.
-- Orphaned foreign-key relationship checks.
-- Fare/route/boarding-stop/destination-stop consistency checks.
-- Complaint passenger/admin role checks.
-- Row counts for all 4 views.
+## 4. Recommended: create a restricted SQL account
+
+1. Connect using the Railway MySQL administrator credentials.
+2. At the MySQL prompt, run the account script using the full local repository path:
+
+    SOURCE C:/Users/Student/Documents/fare-dispute-redressal-system/scripts/lab-create-user.sql;
+
+3. Before running it, open scripts/lab-create-user.sql in a text editor and replace both occurrences of REPLACE_WITH_A_LONG_RANDOM_PASSWORD with the same long random password. Do not commit the edited file.
+4. Exit with exit; and reconnect:
+
+    mysql.exe --host=centerbeam.proxy.rlwy.net --port=38084 --user=fareline_lab --password --default-character-set=utf8mb4
+
+5. Enter the restricted account password when prompted.
+
+The account receives only SELECT, INSERT, UPDATE, and DELETE permissions on fare_dispute_db.*. If Railway does not permit CREATE USER or GRANT, keep the administrator credentials private and use them only as necessary for the practical.
+
+## 5. Run SQL verification
+
+At the MySQL prompt, execute:
+
+    USE fare_dispute_db;
+    SOURCE C:/Users/Student/Documents/fare-dispute-redressal-system/scripts/lab-verify.sql;
+
+Change the sample folder path to the actual repository location.
+
+The read-only script displays:
+- Row counts for all 10 tables.
+- Foreign-key and relationship consistency checks.
+- Fare, route, boarding-stop, and destination-stop consistency.
+- Passenger and administrator role checks.
+- Row counts for all 4 database views.
 - Recent complaint and review records.
 
-The relationship checks should return 0 failures. The views should return populated records.
+Relationship checks should report zero failures, and the views should contain records.
 
-## 6. Demonstrate all four CRUD operations
+## 6. Demonstrate all four CRUD operations on all ten tables
 
-Open scripts/lab-crud.sql in HeidiSQL and execute the whole file.
+At the MySQL prompt, run:
 
-The SQL file performs actual statements in this order:
+    SOURCE C:/Users/Student/Documents/fare-dispute-redressal-system/scripts/lab-crud.sql;
 
-1. CREATE: inserts a connected test record set across all 10 tables, respecting foreign keys and triggers.
-2. READ: uses SELECT to prove the inserted records exist.
-3. UPDATE: changes a field in every table and uses SELECT to verify the changes.
-4. DELETE: deletes the test rows in foreign-key-safe order and uses SELECT to prove they are gone.
+Change the sample folder path to the actual repository location.
+
+The script performs direct SQL operations in this order:
+
+1. CREATE: inserts a linked test record set across all 10 tables while respecting foreign keys and triggers.
+2. READ: uses SELECT statements to prove the inserted records exist.
+3. UPDATE: changes a field in every table and selects the changed values.
+4. DELETE: deletes the test rows in foreign-key-safe order and verifies they are gone.
 5. ROLLBACK: restores the database to its exact pre-test state.
 
-The final result should say CRUD TEST PASSED; ALL TEST ROWS ROLLED BACK. The result sets show the affected record counts for every table. This is a repeatable SQL-only practical; no JSON payload, API client, or local database is involved.
+The final result should display:
+
+    CRUD TEST PASSED; ALL TEST ROWS ROLLED BACK
+
+This is a SQL-only practical. The XAMPP client sends SQL statements directly to MySQL. No JSON payload, browser API tester, or local database is used for the CRUD demonstration.
 
 ## 7. Show the live application
 
-Open https://fareline-production.up.railway.app/ in the lab PC browser. This proves the deployed application is accessible independently of your laptop. The website's PHP backend connects to the same Railway MySQL database.
+Open https://fareline-production.up.railway.app/ in the lab PC browser. The website's PHP backend connects to the same Railway MySQL database queried from the XAMPP client.
 
-For the SQL portion, use HeidiSQL's query editor and show the actual SQL statements and their result grids. Do not use a JSON viewer or API testing tool as the database CRUD demonstration.
+For the SQL portion, keep the Command Prompt/MySQL session visible and show the actual SQL statements and result sets. The website demonstrates the frontend and backend; XAMPP's MySQL client demonstrates direct database CRUD.
 
 ## 8. Security after the lab
 
-The TCP proxy is a public network endpoint. Keep the database password private, use the restricted fareline_lab account, and remove the TCP proxy after the class if you no longer need direct remote SQL access. Do not put any Railway credentials in the repository.
+The TCP proxy is a public network endpoint. Keep database passwords private, use the restricted fareline_lab account where possible, and disable or remove the TCP proxy after class if direct remote SQL access is no longer needed. Never commit Railway credentials or the edited password-bearing SQL file.

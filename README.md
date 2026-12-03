@@ -364,7 +364,7 @@ SELECT tracking_number,
 FROM v_complaint_details;
 ```
 
-For Railway, the dashboard may not provide an interactive SQL editor for the MySQL service. To run live SQL from Windows, enable a TCP proxy for port 3306 on the Railway MySQL service, then connect using HeidiSQL or the XAMPP mysql.exe client with the generated host/port and the MySQL service credentials. Remove the TCP proxy when you no longer need external access.
+For Railway, the dashboard may not provide an interactive SQL editor for the MySQL service. To run live SQL from a Windows lab PC, enable a TCP proxy for port 3306 on the Railway MySQL service, then connect with the XAMPP mysql.exe client using the generated host/port and the MySQL service credentials. No local MySQL server needs to be started. Remove the TCP proxy when you no longer need external access.
 
 After the complete course population migration, the expected data counts are:
 
@@ -522,6 +522,6 @@ fare-dispute-redressal-system/
 
 This project was developed by Team 06 for **CSE311L: Database Systems Lab** at **North South University**. It is intended for academic evaluation and educational use.
 
-## Lab PC SQL demo (Railway Option A)
+## Lab PC SQL demo (Railway Option A — XAMPP)
 
-The in-class practical is designed to run from a lab PC without this development computer or a local MySQL server. Connect HeidiSQL to the Railway MySQL TCP endpoint and execute real SQL statements against the production database. Follow [docs/LAB-PC-SQL-DEMO.md](docs/LAB-PC-SQL-DEMO.md). The scripts scripts/lab-verify.sql and scripts/lab-crud.sql verify the live tables and perform transactional INSERT, SELECT, UPDATE, and DELETE tests across all ten tables. The CRUD test rolls back its temporary rows after verification.
+The in-class practical uses the **XAMPP MySQL command-line client already available on the lab PCs**. No additional SQL editor is required, and the lab PC does not need to start its local MySQL server. The XAMPP client connects directly to the Railway-hosted MySQL database through its TCP endpoint. Follow [docs/LAB-PC-SQL-DEMO.md](docs/LAB-PC-SQL-DEMO.md) for the exact command and connection settings. The scripts scripts/lab-verify.sql and scripts/lab-crud.sql run direct SQL: they verify all ten tables and perform transactional INSERT, SELECT, UPDATE, and DELETE tests across every table. The CRUD test rolls back its temporary rows.

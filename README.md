@@ -521,3 +521,7 @@ fare-dispute-redressal-system/
 ## 📜 Academic Integrity
 
 This project was developed by Team 06 for **CSE311L: Database Systems Lab** at **North South University**. It is intended for academic evaluation and educational use.
+
+## Lab PC SQL demo (Railway Option A)
+
+The in-class practical is designed to run from a lab PC without this development computer or a local MySQL server. Connect HeidiSQL to the Railway MySQL TCP endpoint and execute real SQL statements against the production database. Follow [docs/LAB-PC-SQL-DEMO.md](docs/LAB-PC-SQL-DEMO.md). The scripts scripts/lab-verify.sql and scripts/lab-crud.sql verify the live tables and perform transactional INSERT, SELECT, UPDATE, and DELETE tests across all ten tables. The CRUD test rolls back its temporary rows after verification.

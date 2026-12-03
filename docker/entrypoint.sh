@@ -77,6 +77,9 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   echo "Applying idempotent Fareline sample-data SQL queries."
   mysql_admin "$DB_NAME" < /var/www/html/docker/seed-data.sql
   echo "Fareline sample-data SQL reconciliation completed."
+  echo "Applying idempotent real Dhaka route SQL queries."
+  mysql_admin "$DB_NAME" < /var/www/html/docker/real-dhaka-routes.sql
+  echo "Real Dhaka route SQL reconciliation completed."
 fi
 
 # Normalize Apache modules at startup so only the PHP-compatible prefork MPM is loaded.

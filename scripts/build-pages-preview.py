@@ -18,7 +18,7 @@ connection_marker = '    <div class="connection-banner" id="connectionBanner" ro
 button = '        <a class="button button-dark pages-live-cta" href="https://fareline-production.up.railway.app/" target="_blank" rel="noopener noreferrer">Open live Fareline</a>'
 notice = chr(10).join([
     '    <aside class="pages-deployment-note" aria-label="Live deployment information">',
-    '      <div><strong>GitHub Pages preview.</strong> The production application runs on Railway with PHP 8.3, Apache, and MySQL 8. Passenger registration, sign-in, complaint submission, evidence uploads, and administrator CRUD are available on the live application. Live fare lookup covers every route and downstream stop pair using the complete route-distance schedule.</div>',
+    '      <div><strong>GitHub Pages preview.</strong> The production application runs on Railway with PHP 8.3, Apache, and MySQL 8. Passenger registration, sign-in, complaint submission, evidence uploads, and administrator CRUD are available on the live application. Live fare lookup covers every route and downstream stop pair using the stored fare chart for every route and downstream stop pair.</div>',
     '      <a href="https://fareline-production.up.railway.app/" target="_blank" rel="noopener noreferrer">Go to production Fareline</a>',
     '    </aside>', ''
 ])

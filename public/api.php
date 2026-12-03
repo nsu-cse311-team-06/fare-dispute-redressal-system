@@ -137,8 +137,7 @@ try {
             : null;
         $sql = 'SELECT f.fare_id, f.route_id, r.route_name, f.from_stop_id, f.to_stop_id,
                        sf.stop_name AS boarding_stop, st.stop_name AS destination_stop,
-                       f.approved_fare, f.fare_basis, f.distance_km, f.rate_per_km,
-                       f.effective_from, f.effective_to
+                       f.approved_fare, f.effective_from, f.effective_to
                 FROM FARE f
                 JOIN ROUTE r ON r.route_id = f.route_id
                 JOIN STOP sf ON sf.stop_id = f.from_stop_id
@@ -150,17 +149,21 @@ try {
             $sql .= ' AND f.route_id = ?';
             $params[] = $routeId;
         } else {
-            // The landing-page overview needs only one full-route price per route.
-            $sql .= ' AND f.distance_km IS NOT NULL
-                      AND NOT EXISTS (
-                          SELECT 1 FROM FARE f2
-                          WHERE f2.route_id = f.route_id
-                            AND f2.effective_from <= CURDATE()
-                            AND (f2.effective_to IS NULL OR f2.effective_to >= CURDATE())
-                            AND f2.distance_km > f.distance_km
+            // The landing-page overview shows the stored fare from the first to last stop.
+            $sql .= ' AND EXISTS (
+                          SELECT 1 FROM ROUTE_STOP first_stop
+                          WHERE first_stop.route_id = f.route_id
+                            AND first_stop.stop_id = f.from_stop_id
+                            AND first_stop.stop_order = (SELECT MIN(rs.stop_order) FROM ROUTE_STOP rs WHERE rs.route_id = f.route_id)
+                      )
+                      AND EXISTS (
+                          SELECT 1 FROM ROUTE_STOP last_stop
+                          WHERE last_stop.route_id = f.route_id
+                            AND last_stop.stop_id = f.to_stop_id
+                            AND last_stop.stop_order = (SELECT MAX(rs.stop_order) FROM ROUTE_STOP rs WHERE rs.route_id = f.route_id)
                       )';
         }
-        $sql .= ' ORDER BY r.route_name, f.distance_km DESC';
+        $sql .= ' ORDER BY r.route_name, f.effective_from DESC';
         $statement = $pdo->prepare($sql);
         $statement->execute($params);
         json_response(['items' => $statement->fetchAll()]);
@@ -188,8 +191,8 @@ try {
         }
         $statement = $pdo->prepare(
             'SELECT f.fare_id, r.route_name, sf.stop_name AS boarding_stop,
-                    st.stop_name AS destination_stop, f.approved_fare, f.fare_basis,
-                    f.distance_km, f.rate_per_km, f.effective_from, f.effective_to
+                    st.stop_name AS destination_stop, f.approved_fare,
+                    f.effective_from, f.effective_to
              FROM FARE f
              JOIN ROUTE r ON r.route_id = f.route_id
              JOIN STOP sf ON sf.stop_id = f.from_stop_id
@@ -554,12 +557,12 @@ try {
                         JOIN `USER` u ON u.user_id = f.managed_by
                         WHERE f.effective_from <= CURDATE()
                           AND (f.effective_to IS NULL OR f.effective_to >= CURDATE())
-                          AND (f.distance_km IS NULL OR NOT EXISTS (
-                              SELECT 1 FROM FARE f2 WHERE f2.route_id=f.route_id
-                                AND f2.effective_from <= CURDATE()
-                                AND (f2.effective_to IS NULL OR f2.effective_to >= CURDATE())
-                                AND f2.distance_km > f.distance_km
-                          ))
+                          AND EXISTS (SELECT 1 FROM ROUTE_STOP first_stop
+                              WHERE first_stop.route_id=f.route_id AND first_stop.stop_id=f.from_stop_id
+                                AND first_stop.stop_order=(SELECT MIN(rs.stop_order) FROM ROUTE_STOP rs WHERE rs.route_id=f.route_id))
+                          AND EXISTS (SELECT 1 FROM ROUTE_STOP last_stop
+                              WHERE last_stop.route_id=f.route_id AND last_stop.stop_id=f.to_stop_id
+                                AND last_stop.stop_order=(SELECT MAX(rs.stop_order) FROM ROUTE_STOP rs WHERE rs.route_id=f.route_id))
                         ORDER BY r.route_name',
             'route-stops' => 'SELECT rs.route_id, rs.stop_id, rs.stop_order,
                                      r.route_name, s.stop_name
@@ -647,11 +650,6 @@ try {
 
         if ($resource === 'fares') {
             $fields['managed_by'] = (int)$_SESSION['user']['user_id'];
-            $fields['fare_basis'] = 'Admin-entered';
-            if ($method === 'POST') {
-                $fields['distance_km'] = null;
-                $fields['rate_per_km'] = null;
-            }
         }
 
         if ($method === 'POST' && $id === null) {

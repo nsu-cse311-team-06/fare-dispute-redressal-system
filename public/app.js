@@ -57,7 +57,7 @@ const resourceConfig = {
   fares: {
     label: "Fares",
     singular: "fare record",
-    columns: ["route_name", "boarding_stop", "destination_stop", "approved_fare", "distance_km", "rate_per_km", "fare_basis", "effective_from", "effective_to"],
+    columns: ["route_name", "boarding_stop", "destination_stop", "approved_fare", "effective_from", "effective_to"],
     fields: [
       { key: "route_id", label: "Route", type: "lookup", lookup: "routes", valueKey: "route_id", textKey: "route_name", required: true },
       { key: "from_stop_id", label: "Boarding stop", type: "route-stop", role: "boarding", required: true },
@@ -373,15 +373,9 @@ function refreshJourneyStops(prefix, preserveFrom = "", preserveTo = "") {
 
 function fareTable(items) {
   if (!items.length) return `<div class="empty-state">No route fares are available yet.</div>`;
-  const routeFares = new Map();
-  items.forEach((fare) => {
-    const key = String(fare.route_id);
-    const current = routeFares.get(key);
-    if (!current || Number(fare.distance_km || 0) > Number(current.distance_km || 0)) routeFares.set(key, fare);
-  });
-  const rows = [...routeFares.values()].sort((a, b) => a.route_name.localeCompare(b.route_name));
-  return `<div class="table-wrap"><table><thead><tr><th>Route</th><th>From</th><th>To</th><th>Road distance</th><th>Fare</th></tr></thead><tbody>
-    ${rows.map((fare) => `<tr><td>${escapeHtml(fare.route_name)}</td><td>${escapeHtml(fare.boarding_stop)}</td><td>${escapeHtml(fare.destination_stop)}</td><td>${Number(fare.distance_km || 0).toFixed(2)} km</td><td><strong>${money(fare.approved_fare)}</strong><div class="form-hint">${escapeHtml(fare.fare_basis || "Admin-entered fare")}</div></td></tr>`).join("")}
+  const rows = [...items].sort((a, b) => a.route_name.localeCompare(b.route_name));
+  return `<div class="table-wrap"><table><thead><tr><th>Route</th><th>From</th><th>To</th><th>Fare (BDT)</th></tr></thead><tbody>
+    ${rows.map((fare) => `<tr><td>${escapeHtml(fare.route_name)}</td><td>${escapeHtml(fare.boarding_stop)}</td><td>${escapeHtml(fare.destination_stop)}</td><td><strong>${money(fare.approved_fare)}</strong></td></tr>`).join("")}
     </tbody></table></div>`;
 }
 
@@ -652,26 +646,15 @@ function refreshManageFareStops(fromStopId = "", toStopId = "") {
 }
 
 function manageTable(config, rows) {
-  if (state.manageResource === "fares") {
-    const routeFares = new Map();
-    rows.forEach((fare) => {
-      const key = String(fare.route_id);
-      const current = routeFares.get(key);
-      if (!current || Number(fare.distance_km || 0) > Number(current.distance_km || 0)) routeFares.set(key, fare);
-    });
-    rows = [...routeFares.values()];
-  }
   if (!rows.length) return `<div class="empty-state">No ${escapeHtml(config.label.toLowerCase())} have been added.</div>`;
-  const columnLabels = { approved_fare: "Fare (BDT)", distance_km: "Road distance (km)", rate_per_km: "Rate per km", fare_basis: "Fare basis" };
+  const columnLabels = { approved_fare: "Fare (BDT)" };
   const headers = config.columns.map((column) => "<th>" + escapeHtml(columnLabels[column] || column.replaceAll("_", " ")) + "</th>").join("");
   const rowId = (row) => config === resourceConfig["route-stops"] ? `${row.route_id}-${row.stop_id}` : "";
   const idField = { operators: "operator_id", routes: "route_id", stops: "stop_id", buses: "bus_id", fares: "fare_id", "route-stops": null }[state.manageResource];
   return `<div class="table-wrap"><table><thead><tr>${headers}<th>Actions</th></tr></thead><tbody>
     ${rows.map((row) => `<tr data-searchable="${escapeHtml(config.columns.map((key) => row[key] ?? "").join(" "))}">
       ${config.columns.map((key) => {
-        const value = key === "approved_fare" || key === "rate_per_km" ? money(row[key])
-          : key === "distance_km" && row[key] !== null ? `${Number(row[key]).toFixed(2)} km`
-          : (row[key] ?? "?");
+        const value = key === "approved_fare" ? money(row[key]) : (row[key] ?? "?");
         return `<td>${escapeHtml(value)}</td>`;
       }).join("")}
       <td><div class="row-actions"><button class="button button-quiet" data-action="edit-resource" data-resource="${state.manageResource}" data-id="${idField ? row[idField] : rowId(row)}">Edit</button>
@@ -885,13 +868,9 @@ document.addEventListener("submit", async (event) => {
       const panel = $("#lookupResult");
       if (result.items.length) {
         const fare = result.items[0];
-        const distance = fare.distance_km !== null && fare.distance_km !== undefined
-          ? `${Number(fare.distance_km).toFixed(2)} km route distance`
-          : (fare.fare_basis || "Admin-entered fare");
-        const rate = fare.rate_per_km ? ` at ${money(fare.rate_per_km)}/km` : "";
-        panel.innerHTML = `<p class="eyebrow eyebrow-dark">Calculated journey fare: ${escapeHtml(fare.route_name)}</p><div class="fare-price">${money(fare.approved_fare)} <small>BDT</small></div><h2>${escapeHtml(fare.boarding_stop)} to ${escapeHtml(fare.destination_stop)}</h2><p class="muted">${escapeHtml(distance + rate)}</p><p class="form-hint">Calculated using the route distance at the standard city-bus rate.</p>`;
+        panel.innerHTML = `<p class="eyebrow eyebrow-dark">Fare chart: ${escapeHtml(fare.route_name)}</p><div class="fare-price">${money(fare.approved_fare)} <small>BDT</small></div><h2>${escapeHtml(fare.boarding_stop)} to ${escapeHtml(fare.destination_stop)}</h2><p class="muted">Stored fare for the selected boarding and destination stops.</p>`;
       } else {
-        panel.innerHTML = `<p class="eyebrow eyebrow-dark">Fare unavailable</p><h2>This journey has no fare record.</h2><p class="muted">Please contact the Fareline administrator so the route distance can be checked.</p>`;
+        panel.innerHTML = `<p class="eyebrow eyebrow-dark">Fare unavailable</p><h2>This journey has no fare record.</h2><p class="muted">Please contact the Fareline administrator to add the missing fare record.</p>`;
       }
     } else if (form.id === "trackForm") {
       const values = formObject(form);

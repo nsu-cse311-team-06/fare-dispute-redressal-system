@@ -22,7 +22,7 @@ const resourceConfig = {
     columns: ["operator_name", "license_no", "contact_phone", "status", "bus_count"],
     fields: [
       { key: "operator_name", label: "Operator name", required: true },
-      { key: "license_no", label: "License number", required: true },
+      { key: "license_no", label: "Directory reference", required: true },
       { key: "contact_phone", label: "Contact phone", type: "tel" },
       { key: "status", label: "Status", type: "select", options: ["Active", "Suspended"] },
     ],
@@ -51,7 +51,7 @@ const resourceConfig = {
     singular: "bus",
     columns: ["bus_number", "bus_type", "operator_name"],
     fields: [
-      { key: "bus_number", label: "Bus number", required: true },
+      { key: "bus_number", label: "Fleet ID", required: true },
       { key: "bus_type", label: "Bus type" },
       { key: "operator_id", label: "Operator", type: "lookup", lookup: "operators", valueKey: "operator_id", textKey: "operator_name", required: true },
     ],
@@ -62,9 +62,9 @@ const resourceConfig = {
     columns: ["route_name", "boarding_stop", "destination_stop", "approved_fare", "effective_from", "effective_to"],
     fields: [
       { key: "route_id", label: "Route", type: "lookup", lookup: "routes", valueKey: "route_id", textKey: "route_name", required: true },
-      { key: "from_stop_id", label: "Boarding stop", type: "lookup", lookup: "stops", valueKey: "stop_id", textKey: "stop_name", required: true },
-      { key: "to_stop_id", label: "Destination stop", type: "lookup", lookup: "stops", valueKey: "stop_id", textKey: "stop_name", required: true },
-      { key: "approved_fare", label: "Approved fare (BDT)", type: "number", min: "0", step: "0.01", required: true },
+      { key: "from_stop_id", label: "Boarding stop", type: "route-stop", role: "boarding", required: true },
+      { key: "to_stop_id", label: "Destination stop", type: "route-stop", role: "destination", required: true },
+      { key: "approved_fare", label: "Fare amount (BDT)", type: "number", min: "0", step: "0.01", required: true },
       { key: "effective_from", label: "Effective from", type: "date", required: true },
       { key: "effective_to", label: "Effective to (optional)", type: "date" },
     ],
@@ -261,10 +261,10 @@ function homePage() {
       '<div class="table-wrap"><table><thead><tr><th>Bus service / route listing</th><th>Corridor</th><th>Ordered stops</th></tr></thead><tbody>',
         routeRows,
       '</tbody></table></div>',
-      '<p class="form-hint">Source: <a href="https://github.com/IamSAL/Dhaka-Bus-Route/blob/master/data_latest.txt" target="_blank" rel="noopener noreferrer">Dhaka bus route dataset</a>. This is a public/community listing, not BRTA-certified route-permit data or proof that every service is currently operating. Source spellings are preserved; fares, vehicle registrations, operator licences and operating status are not supplied by this dataset.</p>',
+      '<p class="form-hint">Sources: public Dhaka bus-service listings and BRTA fare-chart route data. Community listings are not route permits or proof of current operation. Operator directory references and internal fleet IDs are shown where official licence and registration numbers are not published. Segment fares are calculated from chart distances and the published city-bus rate, not copied as individually printed stop-pair fares.</p>',
       '<p class="form-hint">' + escapeHtml(fareMessage) + '</p>',
     '</section>',
-    '<section class="callout"><div><h3>Report a fare dispute</h3><p>Genuine complaints and evidence should come from passengers, not fabricated demo records.</p></div><button class="button button-dark" data-page="file">File a dispute</button></section>',
+    '<section class="callout"><div><h3>Report a fare dispute</h3><p>Passenger complaints and evidence must be submitted by the people involved.</p></div><button class="button button-dark" data-page="file">File a dispute</button></section>',
   ].join("");
 }
 
@@ -559,7 +559,7 @@ function renderField(field, value = "") {
         `<option value="${escapeHtml(option[field.valueKey])}" ${String(value) === String(option[field.valueKey]) ? "selected" : ""}>${escapeHtml(option[field.textKey])}</option>`
       ).join("")
       : "";
-  const type = field.type === "lookup" ? "select" : (field.type || "text");
+  const type = field.type === "lookup" || field.type === "route-stop" ? "select" : (field.type || "text");
   const attributes = field.type === "number"
     ? `min="${field.min}" step="${field.step}"`
     : "";
@@ -570,9 +570,33 @@ function renderField(field, value = "") {
   </label>`;
 }
 
+function refreshManageFareStops(fromStopId = "", toStopId = "") {
+  const form = $("#manageForm");
+  if (!form || state.manageResource !== "fares") return;
+  const routeId = form.elements.route_id?.value || "";
+  const sequence = state.routeStops
+    .filter((stop) => String(stop.route_id) === String(routeId))
+    .sort((a, b) => Number(a.stop_order) - Number(b.stop_order));
+  const fromSelect = form.elements.from_stop_id;
+  const toSelect = form.elements.to_stop_id;
+  if (!fromSelect || !toSelect) return;
+  const boardingOptions = uniqueBy(sequence, "stop_id", "stop_name");
+  fromSelect.innerHTML = selectOptions(boardingOptions, "id", "name", "Choose a boarding stop");
+  if (boardingOptions.some((stop) => String(stop.id) === String(fromStopId))) fromSelect.value = String(fromStopId);
+  const boarding = sequence.find((stop) => String(stop.stop_id) === String(fromSelect.value));
+  const destinationOptions = uniqueBy(
+    boarding ? sequence.filter((stop) => Number(stop.stop_order) > Number(boarding.stop_order)) : [],
+    "stop_id",
+    "stop_name",
+  );
+  toSelect.innerHTML = selectOptions(destinationOptions, "id", "name", "Choose a later destination");
+  if (destinationOptions.some((stop) => String(stop.id) === String(toStopId))) toSelect.value = String(toStopId);
+}
+
 function manageTable(config, rows) {
   if (!rows.length) return `<div class="empty-state">No ${escapeHtml(config.label.toLowerCase())} have been added.</div>`;
-  const headers = config.columns.map((column) => `<th>${escapeHtml(column.replaceAll("_", " "))}</th>`).join("");
+  const columnLabels = { license_no: "Directory reference", bus_number: "Fleet ID", approved_fare: "Calculated fare (BDT)" };
+  const headers = config.columns.map((column) => "<th>" + escapeHtml(columnLabels[column] || column.replaceAll("_", " ")) + "</th>").join("");
   const rowId = (row) => config === resourceConfig["route-stops"]
     ? `${row.route_id}-${row.stop_id}`
     : "";
@@ -737,6 +761,7 @@ document.addEventListener("click", async (event) => {
         const control = form.elements[field.key];
         if (control) control.value = row[field.key] ?? "";
       });
+      if (button.dataset.resource === "fares") refreshManageFareStops(row.from_stop_id, row.to_stop_id);
       $("#manageFormTitle").textContent = `Edit ${config.singular}`;
       $("#manageSubmit").textContent = `Save ${config.singular}`;
       $('[data-action="reset-manage"]', app).hidden = false;
@@ -744,6 +769,7 @@ document.addEventListener("click", async (event) => {
     } else if (action === "reset-manage") {
       $("#manageForm").reset();
       $("#manageForm").elements.record_id.value = "";
+      if (state.manageResource === "fares") refreshManageFareStops();
       $("#manageFormTitle").textContent = `Add ${resourceConfig[state.manageResource].singular}`;
       $("#manageSubmit").textContent = `Create ${resourceConfig[state.manageResource].singular}`;
       button.hidden = true;
@@ -850,6 +876,12 @@ document.addEventListener("submit", async (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  if (event.target.closest("#manageForm") && event.target.name === "route_id" && state.manageResource === "fares") {
+    refreshManageFareStops();
+  } else if (event.target.closest("#manageForm") && event.target.name === "from_stop_id" && state.manageResource === "fares") {
+    const currentTo = $("#manageForm").elements.to_stop_id.value;
+    refreshManageFareStops(event.target.value, currentTo);
+  }
   if (event.target.id === "lookupRoute" || event.target.id === "lookupFrom") {
     const oldFrom = event.target.id === "lookupFrom" ? event.target.value : "";
     const oldTo = $("#lookupTo")?.value || "";

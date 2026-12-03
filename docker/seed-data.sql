@@ -1,5 +1,4 @@
--- Legacy demo seed data intentionally disabled.
--- The original approved schema SQL remains read-only and unchanged.
--- Real Dhaka route/stop reference data is loaded by docker/real-dhaka-routes.sql.
--- Passenger identities, bus registrations, operator licence numbers, fare records,
--- complaints, photos, and reviews must come from verifiable records or genuine users.
+-- Legacy starter fixtures are intentionally disabled.
+-- The approved schema SQL remains read-only and unchanged.
+-- Public route and fare-chart reference data is loaded by the separate migrations.
+-- The complete course population is loaded by docker/course-population.sql.

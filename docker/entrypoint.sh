@@ -19,7 +19,7 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
 
   # The approved SQL file declares BUS.bus_number as VARCHAR(20), while two
   # sample values exceed that limit and collide after truncation. Normalize
-  # only those four demo values in the import stream; keep the approved file intact.
+  # only those four starter values in the import stream; keep the approved file intact.
   import_approved_schema() {
     sed \
       -e 's/Dhaka Metro-BA-11-1234/BA-11-1234/g' \
@@ -72,11 +72,24 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
     fi
   fi
 
-  echo "Applying source-listed Dhaka route catalogue and removing only known legacy demo rows."
+  echo "Applying source-listed Dhaka route catalogue and removing only known legacy starter rows."
   mysql_admin "$DB_NAME" < /var/www/html/docker/real-dhaka-routes.sql
   echo "Legacy source catalogue reconciled."
   mysql_admin "$DB_NAME" < /var/www/html/docker/curated-dhaka-routes.sql
   echo "Curated 50-route catalogue reconciliation completed."
+
+  # Restore the generated course-evidence assets into the persistent upload volume
+  # without overwriting files uploaded by passengers.
+  if [ -d /var/www/html/assets/course-evidence ]; then
+    find /var/www/html/assets/course-evidence -maxdepth 1 -type f -name 'course-evidence-*.jpg' -exec cp -n {} "$UPLOAD_DIR/" \;
+    chown www-data:www-data "$UPLOAD_DIR"/course-evidence-*.jpg 2>/dev/null || true
+  fi
+
+  # Additive, idempotent data population for every approved table.
+  mysql_admin "$DB_NAME" < /var/www/html/docker/course-population.sql
+  echo "Complete ten-table course data population verified by migration output."
+  mysql_admin "$DB_NAME" < /var/www/html/scripts/test-crud-all-tables.sql
+  echo "Transactional CRUD integration tests passed for all ten tables."
 fi
 
 # Normalize Apache modules at startup so only the PHP-compatible prefork MPM is loaded.

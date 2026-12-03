@@ -6,10 +6,9 @@ SET NAMES utf8mb4;
 START TRANSACTION;
 
 -- Remove source-listing codes and source markers from route names; preserve operator/service names.
-UPDATE ROUTE SET route_name=TRIM(REGEXP_REPLACE(route_name, '^A-[0-9]{2,4} No\\.\\s*', '')) WHERE route_name REGEXP '^A-[0-9]{2,4} No\\.';
-UPDATE ROUTE SET route_name=TRIM(REGEXP_REPLACE(route_name, '\\s*\\[source [0-9]+\\]$', '')) WHERE route_name REGEXP '\\[source [0-9]+\\]$';
-UPDATE ROUTE SET route_name=TRIM(REGEXP_REPLACE(route_name, '\\s*\\([^)]*[0-9][^)]*\\)$', '')) WHERE route_name REGEXP '\\([^)]*[0-9][^)]*\\)$';
-UPDATE ROUTE SET route_name=TRIM(REGEXP_REPLACE(route_name, '\\s*\\(n/a\\)$', '')) WHERE route_name REGEXP '\\(n/a\\)$';
+UPDATE ROUTE SET route_name=TRIM(SUBSTRING(route_name, LOCATE(' No. ', route_name)+5)) WHERE route_name LIKE 'A-% No.%';
+UPDATE ROUTE SET route_name=TRIM(SUBSTRING_INDEX(route_name, ' [source ', 1)) WHERE route_name LIKE '% [source %';
+UPDATE ROUTE SET route_name=TRIM(LEFT(route_name, CHAR_LENGTH(route_name)-CHAR_LENGTH(SUBSTRING_INDEX(route_name, ' (', -1))-2)) WHERE route_name LIKE '% (%)' AND LOWER(route_name) NOT LIKE '%(ac)';
 
 -- Repair imported route labels to clean English names while preserving IDs and stop links.
 UPDATE ROUTE SET route_name='Achim Paribahan: Gabtoli to Demra Staff Quarter' WHERE origin='Gabtoli' AND destination='Demra Staff Quarter' AND route_name LIKE 'Achim Paribahan%';

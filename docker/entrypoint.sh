@@ -71,6 +71,11 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   echo "Unpublished operator licence and vehicle registration placeholders cleared."
   mysql_admin "$DB_NAME" < /var/www/html/docker/cleanup-duplicate-curated-routes.sql
   mysql_admin "$DB_NAME" < /var/www/html/docker/repair-curated-route-names.sql
+  broken_curated_labels=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE WHERE LOCATE(BINARY '?',BINARY route_name)>0 OR LOCATE(BINARY CHAR(26),BINARY route_name)>0 OR LOCATE(BINARY CONVERT(0xEFBFBD USING utf8mb4),BINARY route_name)>0")
+  if [ "$broken_curated_labels" != "0" ]; then
+    echo "ERROR: $broken_curated_labels curated route labels still contain encoding damage after repair." >&2
+    exit 1
+  fi
   echo "Curated route labels normalized; existing route IDs, fares and complaints preserved."
 
   # Avoid re-importing the full course dataset on every restart. Reconcile it only

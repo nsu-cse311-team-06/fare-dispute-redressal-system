@@ -32,7 +32,7 @@ CREATE TABLE `USER` (
 CREATE TABLE BUS_OPERATOR (
     operator_id    INT AUTO_INCREMENT,
     operator_name  VARCHAR(100) NOT NULL,
-    license_no     VARCHAR(50)  NOT NULL,
+    license_no     VARCHAR(50)  NULL,
     contact_phone  VARCHAR(15),
     status         ENUM('Active','Suspended') NOT NULL DEFAULT 'Active',
     CONSTRAINT pk_operator PRIMARY KEY (operator_id),
@@ -42,7 +42,7 @@ CREATE TABLE BUS_OPERATOR (
 -- 1.3 BUS: individual bus belonging to an operator
 CREATE TABLE BUS (
     bus_id       INT AUTO_INCREMENT,
-    bus_number   VARCHAR(20) NOT NULL,
+    bus_number   VARCHAR(20) NULL,
     bus_type     VARCHAR(30),
     operator_id  INT NOT NULL,
     CONSTRAINT pk_bus PRIMARY KEY (bus_id),
@@ -93,6 +93,9 @@ CREATE TABLE FARE (
     from_stop_id    INT NOT NULL,
     to_stop_id      INT NOT NULL,
     approved_fare   DECIMAL(8,2) NOT NULL,
+    fare_basis      VARCHAR(60) NOT NULL DEFAULT 'Admin-entered',
+    distance_km     DECIMAL(8,2) NULL,
+    rate_per_km     DECIMAL(5,2) NULL,
     effective_from  DATE NOT NULL,
     effective_to    DATE NULL,                 -- NULL = currently active
     managed_by      INT NOT NULL,              -- Admin who recorded this fare
@@ -343,7 +346,6 @@ SELECT  c.complaint_id,
         r.route_name,
         sf.stop_name       AS boarding_stop,
         st.stop_name       AS destination_stop,
-        b.bus_number,
         bo.operator_name,
         c.journey_date,
         c.journey_time,
@@ -393,6 +395,9 @@ SELECT  f.fare_id,
         sf.stop_name AS boarding_stop,
         st.stop_name AS destination_stop,
         f.approved_fare,
+        f.fare_basis,
+        f.distance_km,
+        f.rate_per_km,
         f.effective_from
 FROM FARE f
 JOIN ROUTE r  ON r.route_id  = f.route_id
@@ -415,16 +420,16 @@ INSERT INTO `USER` (full_name, email, password_hash, phone, role) VALUES
 
 -- 5.2 Bus Operators
 INSERT INTO BUS_OPERATOR (operator_name, license_no, contact_phone, status) VALUES
-('Raida Paribahan',   'LIC-DHK-1001', '01911000001', 'Active'),
-('Balaka Transport',  'LIC-DHK-1002', '01911000002', 'Active'),
-('Anabil Enterprise', 'LIC-DHK-1003', '01911000003', 'Active');
+('Raida Paribahan',   NULL, '01911000001', 'Active'),
+('Balaka Transport',  NULL, '01911000002', 'Active'),
+('Anabil Enterprise', NULL, '01911000003', 'Active');
 
 -- 5.3 Buses
 INSERT INTO BUS (bus_number, bus_type, operator_id) VALUES
-('Dhaka Metro-BA-11-1234', 'Local',   1),
-('Dhaka Metro-BA-11-5678', 'AC',      1),
-('Dhaka Metro-HA-13-4321', 'Local',   2),
-('Dhaka Metro-CHA-15-9876','Express', 3);
+(NULL, 'Local',   1),
+(NULL, 'AC',      1),
+(NULL, 'Local',   2),
+(NULL, 'Express', 3);
 
 -- 5.4 Routes
 INSERT INTO ROUTE (route_name, origin, destination) VALUES

@@ -17,16 +17,8 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
       -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" "$@"
   }
 
-  # The approved SQL file declares BUS.bus_number as VARCHAR(20), while two
-  # sample values exceed that limit and collide after truncation. Normalize
-  # only those four starter values in the import stream; keep the approved file intact.
   import_approved_schema() {
-    sed \
-      -e 's/Dhaka Metro-BA-11-1234/BA-11-1234/g' \
-      -e 's/Dhaka Metro-BA-11-5678/BA-11-5678/g' \
-      -e 's/Dhaka Metro-HA-13-4321/HA-13-4321/g' \
-      -e 's/Dhaka Metro-CHA-15-9876/CHA-15-9876/g' \
-      /var/www/html/fare_dispute_redressal.sql | mysql_admin
+    mysql_admin < /var/www/html/fare_dispute_redressal.sql
   }
 
   attempt=0
@@ -77,6 +69,8 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   echo "Legacy source catalogue reconciled."
   mysql_admin "$DB_NAME" < /var/www/html/docker/curated-dhaka-routes.sql
   echo "Curated 50-route catalogue reconciliation completed."
+  mysql_admin "$DB_NAME" < /var/www/html/docker/nullable-identifiers.sql
+  echo "Unpublished operator licence and vehicle registration placeholders cleared."
 
   # Restore the generated course-evidence assets into the persistent upload volume
   # without overwriting files uploaded by passengers.
@@ -88,6 +82,15 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   # Additive, idempotent data population for every approved table.
   mysql_admin "$DB_NAME" < /var/www/html/docker/course-population.sql
   echo "Complete ten-table course data population verified by migration output."
+  mysql_admin "$DB_NAME" < /var/www/html/docker/map-calculated-fares.sql
+  echo "Route-distance fare coverage applied for every route and downstream stop pair."
+  missing_routes=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
+  missing_pairs=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=a.route_id AND f.from_stop_id=a.stop_id AND f.to_stop_id=b.stop_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
+  if [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ]; then
+    echo "ERROR: route fare coverage failed (routes=$missing_routes, stop_pairs=$missing_pairs)."
+    exit 1
+  fi
+  echo "Verified: every route and every downstream stop pair has an active fare."
   mysql_admin "$DB_NAME" < /var/www/html/scripts/test-crud-all-tables.sql
   echo "Transactional CRUD integration tests passed for all ten tables."
 fi

@@ -19,10 +19,9 @@ const resourceConfig = {
   operators: {
     label: "Operators",
     singular: "operator",
-    columns: ["operator_name", "license_no", "contact_phone", "status", "bus_count"],
+    columns: ["operator_name", "contact_phone", "status", "bus_count"],
     fields: [
       { key: "operator_name", label: "Operator name", required: true },
-      { key: "license_no", label: "Directory reference", required: true },
       { key: "contact_phone", label: "Contact phone", type: "tel" },
       { key: "status", label: "Status", type: "select", options: ["Active", "Suspended"] },
     ],
@@ -49,9 +48,8 @@ const resourceConfig = {
   buses: {
     label: "Buses",
     singular: "bus",
-    columns: ["bus_number", "bus_type", "operator_name"],
+    columns: ["operator_name", "bus_type"],
     fields: [
-      { key: "bus_number", label: "Fleet ID", required: true },
       { key: "bus_type", label: "Bus type" },
       { key: "operator_id", label: "Operator", type: "lookup", lookup: "operators", valueKey: "operator_id", textKey: "operator_name", required: true },
     ],
@@ -59,7 +57,7 @@ const resourceConfig = {
   fares: {
     label: "Fares",
     singular: "fare record",
-    columns: ["route_name", "boarding_stop", "destination_stop", "approved_fare", "effective_from", "effective_to"],
+    columns: ["route_name", "boarding_stop", "destination_stop", "approved_fare", "distance_km", "rate_per_km", "fare_basis", "effective_from", "effective_to"],
     fields: [
       { key: "route_id", label: "Route", type: "lookup", lookup: "routes", valueKey: "route_id", textKey: "route_name", required: true },
       { key: "from_stop_id", label: "Boarding stop", type: "route-stop", role: "boarding", required: true },
@@ -208,7 +206,7 @@ function setPage(page) {
 }
 
 function homePage() {
-  const snapshot = { routes: 146, stops: 337, links: 2973 };
+  const snapshot = { routes: 100, stops: 358, links: 1592 };
   const liveLoaded = state.routes.length > 0;
   const routeCount = liveLoaded ? state.routes.length : snapshot.routes;
   const stopCount = state.stops.length > 0 ? state.stops.length : snapshot.stops;
@@ -220,24 +218,24 @@ function homePage() {
   });
   const fallbackRoutes = [
     {
-      route_name: "13 No",
-      origin: "mohammadpur",
-      destination: "ajimpur",
-      sequence: "mohammadpur → shankar → star kabab → dhanmondi 15 → jigatola → city college → new market → nilkhet → ajimpur",
+        "route_name": "Achim Paribahan: Gabtoli to Demra Staff Quarter",
+        "origin": "Gabtoli",
+        "destination": "Demra Staff Quarter",
+        "sequence": "Gabtoli -> Technical -> Ansar Camp -> Mirpur 1 -> Sony Cinema Hall -> Mirpur 2 -> Mirpur 10 -> Mirpur 11 -> Purobi -> Kalshi -> ECB Square -> MES -> Shewra -> Kuril Bishwa Road -> Jamuna Future Park -> Bashundhara -> Nadda -> Notun Bazar -> Bashtola -> Shahjadpur -> Uttar Badda -> Badda -> Madhya Badda -> Merul -> Rampura Bridge -> Banasree -> Demra Staff Quarter"
     },
     {
-      route_name: "6 No",
-      origin: "kamalapur",
-      destination: "natun bazar",
-      sequence: "kamalapur → motijheel → gulistan → gpo → paltan → kakrail → shantinagar → malibagh mor → mouchak → moghbazar → bangla motor → kawran bazar → farmgate → jahangir gate → mohakhali → wireless mor → gulshan 1 → gulshan 2 → natun bazar",
+        "route_name": "Active Paribahan: Shia Masjid to Abdullahpur",
+        "origin": "Shia Masjid",
+        "destination": "Abdullahpur",
+        "sequence": "Shia Masjid -> Adabor -> Shyamoli -> Technical -> Ansar Camp -> Mirpur 1 -> Sony Hall -> Mirpur 2 -> Mirpur 10 -> Mirpur 11 -> Purobi -> Kalshi -> ECB Square -> MES -> Shewrapara -> Kuril Bishwa Road -> Khilkhet -> Airport -> Jashimuddin -> Rajlakshmi -> Azampur -> House Building -> Abdullahpur"
     },
     {
-      route_name: "Achim Paribahan",
-      origin: "gabtoli",
-      destination: "demra staff quarter",
-      sequence: "gabtoli → technical → ansar camp → mirpur 1 → sony hall → mirpur 2 → mirpur 10 → mirpur 11 → purobi → kalshi → ecb square → mes → shewra → kuril bishwa road → bashundhara → nadda → natun bazar → bashtola → shahjadpur → uttar badda bazar → badda → madhya badda → merul → rampura bridge → banasree → demra staff quarter",
-    },
-  ];
+        "route_name": "Agradut: Savar to Notun Bazar",
+        "origin": "Savar",
+        "destination": "Notun Bazar",
+        "sequence": "Savar -> Hemayetpur -> Amin Bazar -> Gabtoli -> Technical -> Kallyanpur -> Shyamoli -> Shishu Mela -> Agargaon -> Zia Uddyan -> Bijoy Sarani -> Jahangir Gate -> Mohakhali -> Wireless -> Gulshan 1 -> Badda Link Road -> Bashtola -> Shahjadpur -> Uttar Badda -> Notun Bazar"
+    }
+];
   const visibleRoutes = liveLoaded ? state.routes.slice(0, 12) : fallbackRoutes;
   const routeRows = visibleRoutes.map((route) => {
     const sequence = route.sequence || (routeStopMap.get(Number(route.route_id)) || []).join(" → ");
@@ -245,8 +243,8 @@ function homePage() {
       '<td>' + escapeHtml(sequence || "Stop sequence not returned by API") + '</td></tr>';
   }).join("");
   const fareMessage = state.fares.length
-    ? "Current fare records are available in the fare lookup."
-    : "No verified segment-fare records are loaded yet. Do not treat route listings or estimated fares as official fares.";
+    ? "Every listed route has a fare schedule. Select any two stops in travel order on the live app to calculate the journey fare."
+    : "Open the live Fareline app to calculate a fare between any two stops.";
   return [
     '<section class="hero">',
       '<div class="hero-copy">',
@@ -276,7 +274,7 @@ function homePage() {
       '<div class="table-wrap"><table><thead><tr><th>Journey</th><th>Ordered stops</th></tr></thead><tbody>',
         routeRows,
       '</tbody></table></div>',
-      '<p class="form-hint">Sources: public Dhaka bus-service listings and BRTA fare-chart route data. Community listings are not route permits or proof of current operation. Segment fares are calculated from chart distances and the published city-bus rate, not copied as individually printed stop-pair fares.</p>',
+      '<p class="form-hint">Fare basis: route distance at Tk 2.70/km, with a Tk 10 minimum. Route-specific operator tariffs may differ. Route and stop listings are not proof of current operation.</p>',
       '<p class="form-hint">' + escapeHtml(fareMessage) + '</p>',
     '</section>',
     '<section class="callout"><div><h3>Report a fare dispute</h3><p>Passenger complaints and evidence must be submitted by the people involved.</p></div><button class="button button-dark" data-page="file">File a dispute</button></section>',
@@ -311,7 +309,7 @@ function fareLookupPage() {
     ${pageHead("Fare lookup", "Know the fare before you ride.", "Choose a route, then select a boarding stop and a later destination on that same route.")}
     <div class="lookup-layout">
       <section class="panel">
-        <h2>Find an approved fare</h2>
+        <h2>Calculate your journey fare</h2>
         <form id="lookupForm" class="form-grid">
           <label class="field span-2">Route
             <select id="lookupRoute" name="route_id" required>${selectOptions(state.routes, "route_id", "route_name", "Choose a route")}</select>
@@ -325,17 +323,18 @@ function fareLookupPage() {
           <label class="field span-2">Journey date
             <input name="journey_date" type="date" value="${localDate()}" required>
           </label>
-          <div class="form-actions"><button class="button" type="submit">Show approved fare</button></div>
+          <div class="form-actions"><button class="button" type="submit">Calculate fare</button></div>
           <p class="form-hint span-2">Only stops on the selected route are shown. Destination choices are restricted to stops after your boarding point.</p>
         </form>
       </section>
       <section class="panel lookup-result" id="lookupResult" aria-live="polite">
         <p class="eyebrow eyebrow-dark">Your fare</p><h2>Ready when you are</h2>
-        <p class="muted">Choose your route and both stops to check the fare register.</p>
+        <p class="muted">Choose your route and both stops to calculate the journey price from route distance.</p>
       </section>
     </div>
     <section class="panel" style="margin-top:18px">
-      <h2>Currently active fares</h2>
+      <h2>Fare by route</h2>
+      <p class="muted">Full-route reference fares. Use the calculator above for fares between intermediate stops.</p>
       ${fareTable(state.fares)}
     </section>`;
 }
@@ -352,10 +351,37 @@ function uniqueBy(items, idKey, nameKey) {
   }, []);
 }
 
+function refreshJourneyStops(prefix, preserveFrom = "", preserveTo = "") {
+  const routeId = $(`#${prefix}Route`)?.value || "";
+  const routeSequence = state.routeStops
+    .filter((stop) => String(stop.route_id) === routeId)
+    .sort((a, b) => Number(a.stop_order) - Number(b.stop_order));
+  const origins = uniqueBy(routeSequence, "stop_id", "stop_name");
+  const from = $(`#${prefix}From`);
+  const to = $(`#${prefix}To`);
+  if (!from || !to) return;
+  from.innerHTML = selectOptions(origins, "id", "name", "Choose a boarding stop");
+  if (origins.some((stop) => String(stop.id) === String(preserveFrom))) from.value = String(preserveFrom);
+  const boarding = routeSequence.find((stop) => String(stop.stop_id) === from.value);
+  const destinations = uniqueBy(
+    boarding ? routeSequence.filter((stop) => Number(stop.stop_order) > Number(boarding.stop_order)) : [],
+    "stop_id", "stop_name",
+  );
+  to.innerHTML = selectOptions(destinations, "id", "name", "Choose a later destination");
+  if (destinations.some((stop) => String(stop.id) === String(preserveTo))) to.value = String(preserveTo);
+}
+
 function fareTable(items) {
-  if (!items.length) return `<div class="empty-state">No current fares are available yet.</div>`;
-  return `<div class="table-wrap"><table><thead><tr><th>Route</th><th>Boarding</th><th>Destination</th><th>Approved fare</th></tr></thead><tbody>
-    ${items.map((fare) => `<tr><td>${escapeHtml(fare.route_name)}</td><td>${escapeHtml(fare.boarding_stop)}</td><td>${escapeHtml(fare.destination_stop)}</td><td><strong>${money(fare.approved_fare)}</strong></td></tr>`).join("")}
+  if (!items.length) return `<div class="empty-state">No route fares are available yet.</div>`;
+  const routeFares = new Map();
+  items.forEach((fare) => {
+    const key = String(fare.route_id);
+    const current = routeFares.get(key);
+    if (!current || Number(fare.distance_km || 0) > Number(current.distance_km || 0)) routeFares.set(key, fare);
+  });
+  const rows = [...routeFares.values()].sort((a, b) => a.route_name.localeCompare(b.route_name));
+  return `<div class="table-wrap"><table><thead><tr><th>Route</th><th>From</th><th>To</th><th>Road distance</th><th>Fare</th></tr></thead><tbody>
+    ${rows.map((fare) => `<tr><td>${escapeHtml(fare.route_name)}</td><td>${escapeHtml(fare.boarding_stop)}</td><td>${escapeHtml(fare.destination_stop)}</td><td>${Number(fare.distance_km || 0).toFixed(2)} km</td><td><strong>${money(fare.approved_fare)}</strong><div class="form-hint">${escapeHtml(fare.fare_basis || "Admin-entered fare")}</div></td></tr>`).join("")}
     </tbody></table></div>`;
 }
 
@@ -389,31 +415,47 @@ function fileComplaintPage() {
   if (state.user.role !== "Passenger") {
     return `${pageHead("Passenger services", "Dispute filing is for passengers.", "Sign in with a passenger account to file a new case.")}`;
   }
-  const fareOptions = state.fares.map((fare) =>
-    `<option value="${escapeHtml(fare.fare_id)}">${escapeHtml(`${fare.route_name} · ${fare.boarding_stop} to ${fare.destination_stop} · ${money(fare.approved_fare)}`)}</option>`
-  ).join("");
-  const busOptions = state.buses.map((bus) =>
-    `<option value="${escapeHtml(bus.bus_id)}">${escapeHtml(`${bus.bus_number} · ${bus.operator_name}`)}</option>`
+  const routeId = $("#complaintRoute")?.value || "";
+  const routeSequence = state.routeStops
+    .filter((stop) => String(stop.route_id) === routeId)
+    .sort((a, b) => Number(a.stop_order) - Number(b.stop_order));
+  const origins = uniqueBy(routeSequence, "stop_id", "stop_name");
+  const boardingId = $("#complaintFrom")?.value || "";
+  const boarding = routeSequence.find((stop) => String(stop.stop_id) === boardingId);
+  const destinations = uniqueBy(
+    boarding ? routeSequence.filter((stop) => Number(stop.stop_order) > Number(boarding.stop_order)) : [],
+    "stop_id", "stop_name",
+  );
+  const operatorBuses = [...new Map(state.buses.map((bus) => [String(bus.operator_id), bus])).values()];
+  const busOptions = operatorBuses.map((bus) =>
+    `<option value="${escapeHtml(bus.bus_id)}">${escapeHtml(bus.operator_name)}</option>`
   ).join("");
   return `
-    ${pageHead("Passenger services", "Tell us what happened.", "Add your journey details. A unique tracking number is generated when your complaint is saved.")}
+    ${pageHead("Passenger services", "Tell us what happened.", "Choose the route and stops, then provide your bus and payment details. A tracking number is generated when your complaint is saved.")}
     <section class="panel">
       <form id="complaintForm" class="form-grid">
-        <label class="field span-2">Approved fare and journey
-          <select name="fare_id" required><option value="">Choose the route and fare</option>${fareOptions}</select>
+        <label class="field span-2">Route
+          <select id="complaintRoute" name="route_id" required>${selectOptions(state.routes, "route_id", "route_name", "Choose a route")}</select>
         </label>
-        <label class="field">Bus
-          <select name="bus_id" required><option value="">Choose the bus</option>${busOptions}</select>
+        <label class="field">Boarding stop
+          <select id="complaintFrom" name="from_stop_id" required>${selectOptions(origins, "id", "name", "Choose a route first")}</select>
         </label>
-        <label class="field">Journey date<input name="journey_date" type="date" max="${localDate()}" required></label>
+        <label class="field">Destination stop
+          <select id="complaintTo" name="to_stop_id" required>${selectOptions(destinations, "id", "name", "Choose boarding stop first")}</select>
+        </label>
+        <p id="complaintFarePreview" class="form-hint span-2">Fare is calculated from route distance when you submit the journey details.</p>
+        <label class="field">Bus operator
+          <select name="bus_id" required><option value="">Choose an operator</option>${busOptions}</select>
+        </label>
+        <label class="field">Journey date<input name="journey_date" type="date" value="${localDate()}" max="${localDate()}" required></label>
         <label class="field">Approximate time<input name="journey_time" type="time"></label>
         <label class="field">Amount paid (BDT)<input name="amount_paid" type="number" min="0.01" step="0.01" placeholder="e.g. 60.00" required></label>
         <label class="field span-2">What happened?<textarea name="description" maxlength="2000" placeholder="Describe the fare you were asked to pay." required></textarea></label>
         <label class="field span-2">Ticket or journey photo (optional)
           <input name="photo" type="file" accept="image/jpeg,image/png,image/webp">
-          <span class="form-hint">JPEG, PNG, or WebP · up to 5 MB</span>
+          <span class="form-hint">JPEG, PNG, or WebP; up to 5 MB</span>
         </label>
-        <div class="form-actions"><button class="button" type="submit">Submit complaint</button><span class="form-hint">Closed cases cannot be edited or removed by passengers.</span></div>
+        <div class="form-actions"><button class="button" type="submit">Submit complaint</button><span class="form-hint">The fare record for your selected journey is attached automatically.</span></div>
       </form>
     </section>`;
 }
@@ -427,7 +469,7 @@ function complaintTable(items, admin = false) {
       <td><span class="tracking">${escapeHtml(item.tracking_number)}</span></td>
       ${admin ? `<td>${escapeHtml(item.passenger_name)}</td>` : ""}
       <td>${escapeHtml(item.route_name)}<div class="form-hint">${escapeHtml(item.boarding_stop)} → ${escapeHtml(item.destination_stop)}</div></td>
-      <td>${escapeHtml(item.bus_number)}</td>
+      <td>${escapeHtml(item.operator_name)}</td>
       <td>${money(item.amount_paid)}<div class="form-hint">fare ${money(item.approved_fare)}</div></td>
       <td>${money(item.fare_difference)}</td>
       <td>${statusBadge(item.status)}</td>
@@ -610,23 +652,28 @@ function refreshManageFareStops(fromStopId = "", toStopId = "") {
 }
 
 function manageTable(config, rows) {
+  if (state.manageResource === "fares") {
+    const routeFares = new Map();
+    rows.forEach((fare) => {
+      const key = String(fare.route_id);
+      const current = routeFares.get(key);
+      if (!current || Number(fare.distance_km || 0) > Number(current.distance_km || 0)) routeFares.set(key, fare);
+    });
+    rows = [...routeFares.values()];
+  }
   if (!rows.length) return `<div class="empty-state">No ${escapeHtml(config.label.toLowerCase())} have been added.</div>`;
-  const columnLabels = { license_no: "Directory reference", bus_number: "Fleet ID", approved_fare: "Calculated fare (BDT)" };
+  const columnLabels = { approved_fare: "Fare (BDT)", distance_km: "Road distance (km)", rate_per_km: "Rate per km", fare_basis: "Fare basis" };
   const headers = config.columns.map((column) => "<th>" + escapeHtml(columnLabels[column] || column.replaceAll("_", " ")) + "</th>").join("");
-  const rowId = (row) => config === resourceConfig["route-stops"]
-    ? `${row.route_id}-${row.stop_id}`
-    : "";
-  const idField = {
-    operators: "operator_id",
-    routes: "route_id",
-    stops: "stop_id",
-    buses: "bus_id",
-    fares: "fare_id",
-    "route-stops": null,
-  }[state.manageResource];
+  const rowId = (row) => config === resourceConfig["route-stops"] ? `${row.route_id}-${row.stop_id}` : "";
+  const idField = { operators: "operator_id", routes: "route_id", stops: "stop_id", buses: "bus_id", fares: "fare_id", "route-stops": null }[state.manageResource];
   return `<div class="table-wrap"><table><thead><tr>${headers}<th>Actions</th></tr></thead><tbody>
     ${rows.map((row) => `<tr data-searchable="${escapeHtml(config.columns.map((key) => row[key] ?? "").join(" "))}">
-      ${config.columns.map((key) => `<td>${escapeHtml(key === "approved_fare" ? money(row[key]) : (row[key] ?? "—"))}</td>`).join("")}
+      ${config.columns.map((key) => {
+        const value = key === "approved_fare" || key === "rate_per_km" ? money(row[key])
+          : key === "distance_km" && row[key] !== null ? `${Number(row[key]).toFixed(2)} km`
+          : (row[key] ?? "?");
+        return `<td>${escapeHtml(value)}</td>`;
+      }).join("")}
       <td><div class="row-actions"><button class="button button-quiet" data-action="edit-resource" data-resource="${state.manageResource}" data-id="${idField ? row[idField] : rowId(row)}">Edit</button>
       <button class="button button-quiet" data-action="delete-resource" data-resource="${state.manageResource}" data-id="${idField ? row[idField] : row.route_id}" ${state.manageResource === "route-stops" ? `data-stop-id="${row.stop_id}"` : ""}>Delete</button></div></td>
     </tr>`).join("")}</tbody></table></div>`;
@@ -680,11 +727,20 @@ function dialog(title, content) {
 
 async function openComplaintEditor(id) {
   const { item } = await request(`complaints/${id}`);
-  const fareOptions = state.fares.map((fare) =>
-    `<option value="${fare.fare_id}" ${Number(fare.fare_id) === Number(item.fare_id) ? "selected" : ""}>${escapeHtml(`${fare.route_name} · ${fare.boarding_stop} to ${fare.destination_stop} · ${money(fare.approved_fare)}`)}</option>`
+  const routeResponse = await request(`fares?route_id=${encodeURIComponent(item.route_id)}`);
+  const routeFares = routeResponse.items;
+  if (!routeFares.some((fare) => Number(fare.fare_id) === Number(item.fare_id)) && item.fare_id) {
+    routeFares.unshift({
+      fare_id: item.fare_id, boarding_stop: item.boarding_stop,
+      destination_stop: item.destination_stop, approved_fare: item.approved_fare,
+    });
+  }
+  const fareOptions = routeFares.map((fare) =>
+    `<option value="${fare.fare_id}" ${Number(fare.fare_id) === Number(item.fare_id) ? "selected" : ""}>${escapeHtml(`${fare.boarding_stop} to ${fare.destination_stop} - ${money(fare.approved_fare)}`)}</option>`
   ).join("");
-  const busOptions = state.buses.map((bus) =>
-    `<option value="${bus.bus_id}" ${Number(bus.bus_id) === Number(item.bus_id) ? "selected" : ""}>${escapeHtml(`${bus.bus_number} · ${bus.operator_name}`)}</option>`
+  const operatorBuses = [...new Map(state.buses.map((bus) => [String(bus.operator_id), bus])).values()];
+  const busOptions = operatorBuses.map((bus) =>
+    `<option value="${bus.bus_id}" ${Number(bus.bus_id) === Number(item.bus_id) ? "selected" : ""}>${escapeHtml(bus.operator_name)}</option>`
   ).join("");
   dialog(`Edit ${item.tracking_number}`, `
     <form id="editComplaintForm" class="form-grid" data-id="${item.complaint_id}">
@@ -829,9 +885,13 @@ document.addEventListener("submit", async (event) => {
       const panel = $("#lookupResult");
       if (result.items.length) {
         const fare = result.items[0];
-        panel.innerHTML = `<p class="eyebrow eyebrow-dark">Approved fare · ${escapeHtml(fare.route_name)}</p><div class="fare-price">${money(fare.approved_fare)} <small>BDT</small></div><h2>${escapeHtml(fare.boarding_stop)} to ${escapeHtml(fare.destination_stop)}</h2><p class="muted">Valid from ${escapeHtml(fare.effective_from)}${fare.effective_to ? ` until ${escapeHtml(fare.effective_to)}` : " · no expiry set"}</p>`;
+        const distance = fare.distance_km !== null && fare.distance_km !== undefined
+          ? `${Number(fare.distance_km).toFixed(2)} km route distance`
+          : (fare.fare_basis || "Admin-entered fare");
+        const rate = fare.rate_per_km ? ` at ${money(fare.rate_per_km)}/km` : "";
+        panel.innerHTML = `<p class="eyebrow eyebrow-dark">Calculated journey fare: ${escapeHtml(fare.route_name)}</p><div class="fare-price">${money(fare.approved_fare)} <small>BDT</small></div><h2>${escapeHtml(fare.boarding_stop)} to ${escapeHtml(fare.destination_stop)}</h2><p class="muted">${escapeHtml(distance + rate)}</p><p class="form-hint">Calculated using the route distance at the standard city-bus rate.</p>`;
       } else {
-        panel.innerHTML = `<p class="eyebrow eyebrow-dark">No fare on file</p><h2>Try another stop pair.</h2><p class="muted">There is no approved fare record for this route and journey date.</p>`;
+        panel.innerHTML = `<p class="eyebrow eyebrow-dark">Fare unavailable</p><h2>This journey has no fare record.</h2><p class="muted">Please contact the Fareline administrator so the route distance can be checked.</p>`;
       }
     } else if (form.id === "trackForm") {
       const values = formObject(form);
@@ -848,6 +908,13 @@ document.addEventListener("submit", async (event) => {
     } else if (form.id === "complaintForm") {
       const values = formObject(form);
       const photo = form.elements.photo.files[0];
+      const quote = await request(`lookup?route_id=${encodeURIComponent(values.route_id)}&from_stop_id=${encodeURIComponent(values.from_stop_id)}&to_stop_id=${encodeURIComponent(values.to_stop_id)}&journey_date=${encodeURIComponent(values.journey_date)}`);
+      if (!quote.items.length) throw new Error("No fare is available for the selected journey. Please contact the Fareline administrator.");
+      values.fare_id = quote.items[0].fare_id;
+      delete values.route_id;
+      delete values.from_stop_id;
+      delete values.to_stop_id;
+      delete values.photo;
       const result = await request("complaints", { method: "POST", body: values });
       if (photo) {
         const formData = new FormData();
@@ -898,24 +965,12 @@ document.addEventListener("change", (event) => {
     const currentTo = $("#manageForm").elements.to_stop_id.value;
     refreshManageFareStops(event.target.value, currentTo);
   }
-  if (event.target.id === "lookupRoute" || event.target.id === "lookupFrom") {
+  if (["lookupRoute", "lookupFrom"].includes(event.target.id)) {
     const oldFrom = event.target.id === "lookupFrom" ? event.target.value : "";
-    const oldTo = $("#lookupTo")?.value || "";
-    const routeId = $("#lookupRoute")?.value || "";
-    const routeSequence = state.routeStops
-      .filter((stop) => String(stop.route_id) === routeId)
-      .sort((a, b) => Number(a.stop_order) - Number(b.stop_order));
-    const origins = uniqueBy(routeSequence, "stop_id", "stop_name");
-    $("#lookupFrom").innerHTML = selectOptions(origins, "id", "name", "Choose a boarding stop");
-    if (origins.some((stop) => String(stop.id) === oldFrom)) $("#lookupFrom").value = oldFrom;
-    const boarding = routeSequence.find((stop) => String(stop.stop_id) === $("#lookupFrom").value);
-    const destinations = uniqueBy(
-      boarding ? routeSequence.filter((stop) => Number(stop.stop_order) > Number(boarding.stop_order)) : [],
-      "stop_id",
-      "stop_name",
-    );
-    $("#lookupTo").innerHTML = selectOptions(destinations, "id", "name", "Choose a later destination");
-    if (destinations.some((stop) => String(stop.id) === oldTo)) $("#lookupTo").value = oldTo;
+    refreshJourneyStops("lookup", oldFrom, $("#lookupTo")?.value || "");
+  } else if (["complaintRoute", "complaintFrom"].includes(event.target.id)) {
+    const oldFrom = event.target.id === "complaintFrom" ? event.target.value : "";
+    refreshJourneyStops("complaint", oldFrom, $("#complaintTo")?.value || "");
   }
 });
 

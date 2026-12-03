@@ -3,3 +3,6 @@
 !/storage/uploads/.htaccess
 /.env
 *.log
+/scripts/route-map-page-cache/
+__pycache__/
+_site/

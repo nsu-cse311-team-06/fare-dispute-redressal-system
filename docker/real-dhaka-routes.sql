@@ -56,6 +56,10 @@ AND NOT EXISTS (SELECT 1 FROM COMPLAINT c WHERE c.fare_id = f.fare_id);
 DELETE b FROM BUS b
 WHERE b.bus_number IN ('BA-11-1234','BA-11-5678','HA-13-4321','CHA-15-9876')
   AND NOT EXISTS (SELECT 1 FROM COMPLAINT c WHERE c.bus_id = b.bus_id);
+DELETE b FROM BUS b
+JOIN BUS_OPERATOR bo ON bo.operator_id=b.operator_id
+WHERE bo.operator_name IN ('Raida Paribahan','Balaka Transport','Anabil Enterprise')
+  AND NOT EXISTS (SELECT 1 FROM COMPLAINT c WHERE c.bus_id=b.bus_id);
 
 DELETE bo FROM BUS_OPERATOR bo
 WHERE bo.license_no IN (
@@ -65,6 +69,9 @@ WHERE bo.license_no IN (
   'UNVERIFIED-SOURCE-DHAKA-NAGAR'
 )
 AND NOT EXISTS (SELECT 1 FROM BUS b WHERE b.operator_id = bo.operator_id);
+DELETE bo FROM BUS_OPERATOR bo
+WHERE bo.operator_name IN ('Raida Paribahan','Balaka Transport','Anabil Enterprise')
+AND NOT EXISTS (SELECT 1 FROM BUS b WHERE b.operator_id=bo.operator_id);
 
 DELETE r FROM ROUTE r
 WHERE r.route_name IN (

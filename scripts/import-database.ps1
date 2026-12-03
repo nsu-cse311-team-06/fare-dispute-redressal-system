@@ -46,13 +46,6 @@ try {
     $sql = [IO.File]::ReadAllText($sqlPath)
     $sql = $sql.Replace('fare_dispute_db', $DatabaseName)
 
-    # The approved schema uses VARCHAR(20) for BUS.bus_number. Normalize its
-    # overlength sample identifiers in this temporary import copy only.
-    $sql = $sql.Replace('Dhaka Metro-BA-11-1234', 'BA-11-1234')
-    $sql = $sql.Replace('Dhaka Metro-BA-11-5678', 'BA-11-5678')
-    $sql = $sql.Replace('Dhaka Metro-HA-13-4321', 'HA-13-4321')
-    $sql = $sql.Replace('Dhaka Metro-CHA-15-9876', 'CHA-15-9876')
-
     [IO.File]::WriteAllText($tempSql, $sql, (New-Object Text.UTF8Encoding($false)))
 
     Write-Host "Importing approved schema into '$DatabaseName' using SQL..."
@@ -85,6 +78,13 @@ try {
         throw 'Curated Dhaka route catalogue SQL failed. Inspect the database before retrying.'
     }
 
+    $identifierMigration = Join-Path $repoRoot 'docker\\nullable-identifiers.sql'
+    if (-not (Test-Path -LiteralPath $identifierMigration)) { throw "Identifier migration not found: $identifierMigration" }
+    Write-Host 'Clearing unpublished placeholder licence and registration numbers...'
+    $identifierCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $identifierMigration + '"'
+    & $env:ComSpec /d /s /c $identifierCommand
+    if ($LASTEXITCODE -ne 0) { throw 'Nullable identifier migration failed.' }
+
     $coursePath = Join-Path $repoRoot 'docker\\course-population.sql'
     if (-not (Test-Path -LiteralPath $coursePath)) {
         throw "Complete course population SQL not found: $coursePath"
@@ -95,6 +95,25 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw 'Complete course population SQL failed. Inspect the database before retrying.'
     }
+
+    $mapFarePath = Join-Path $repoRoot 'docker\map-calculated-fares.sql'
+    if (-not (Test-Path -LiteralPath $mapFarePath)) {
+        throw "Route-distance fare SQL not found: $mapFarePath"
+    }
+    Write-Host 'Generating a fare for every downstream stop pair on every route from the complete route-distance schedule...'
+    $mapFareCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $mapFarePath + '"'
+    & $env:ComSpec /d /s /c $mapFareCommand
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Route-distance fare population failed. Inspect the database before retrying.'
+    }
+    $missingRoutes = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))"
+    $missingRoutesExit = $LASTEXITCODE
+    $missingPairs = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=a.route_id AND f.from_stop_id=a.stop_id AND f.to_stop_id=b.stop_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))"
+    $missingPairsExit = $LASTEXITCODE
+    if ($missingRoutesExit -ne 0 -or $missingPairsExit -ne 0 -or [int]$missingRoutes -ne 0 -or [int]$missingPairs -ne 0) {
+        throw "Fare coverage failed. Routes without a fare: $missingRoutes; downstream stop pairs without a fare: $missingPairs."
+    }
+    Write-Host 'Verified: every route and every downstream stop pair has an active fare.'
 
     $evidenceSource = Join-Path $repoRoot 'assets\\course-evidence'
     $uploadPath = Join-Path $repoRoot 'storage\\uploads'
@@ -127,6 +146,7 @@ UNION ALL SELECT 'ROUTE', COUNT(*) FROM ROUTE
 UNION ALL SELECT 'STOP', COUNT(*) FROM STOP
 UNION ALL SELECT 'ROUTE_STOP', COUNT(*) FROM ROUTE_STOP
 UNION ALL SELECT 'FARE', COUNT(*) FROM FARE
+UNION ALL SELECT 'ACTIVE ROUTE FARES', COUNT(*) FROM FARE WHERE fare_basis='Route distance Tk 2.70/km' AND effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())
 UNION ALL SELECT 'COMPLAINT', COUNT(*) FROM COMPLAINT
 UNION ALL SELECT 'COMPLAINT_PHOTO', COUNT(*) FROM COMPLAINT_PHOTO
 UNION ALL SELECT 'COMPLAINT_REVIEW', COUNT(*) FROM COMPLAINT_REVIEW;

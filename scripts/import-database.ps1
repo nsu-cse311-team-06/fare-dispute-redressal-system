@@ -61,6 +61,11 @@ try {
     $identifierCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $identifierMigration + '"'
     & $env:ComSpec /d /s /c $identifierCommand
     if ($LASTEXITCODE -ne 0) { throw 'Nullable identifier migration failed.' }
+    $curatedNameRepair = Join-Path $repoRoot 'docker\repair-curated-route-names.sql'
+    if (-not (Test-Path -LiteralPath $curatedNameRepair)) { throw "Curated route-name repair not found: $curatedNameRepair" }
+    $curatedNameRepairCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $curatedNameRepair + '"'
+    & $env:ComSpec /d /s /c $curatedNameRepairCommand
+    if ($LASTEXITCODE -ne 0) { throw 'Curated route-name repair failed.' }
 
     $fareRepairPath = Join-Path $repoRoot 'docker\repair-current-fares.sql'
     if (-not (Test-Path -LiteralPath $fareRepairPath)) { throw "Current fare repair migration not found: $fareRepairPath" }
@@ -88,9 +93,16 @@ try {
     & $env:ComSpec /d /s /c $cleanupCommand
     if ($LASTEXITCODE -ne 0) { throw 'Post-population route cleanup failed.' }
 
+    $curatedRoutePath = Join-Path $repoRoot 'docker\curated-dhaka-routes.sql'
+    if (-not (Test-Path -LiteralPath $curatedRoutePath)) { throw "Curated route SQL not found: $curatedRoutePath" }
+    Write-Host 'Importing the 50 curated route variants with readable service labels...'
+    $curatedRouteCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $curatedRoutePath + '"'
+    & $env:ComSpec /d /s /c $curatedRouteCommand
+    if ($LASTEXITCODE -ne 0) { throw 'Curated route population failed.' }
+
     $routeCataloguePath = Join-Path $repoRoot 'docker\complete-route-catalogue.sql'
     if (-not (Test-Path -LiteralPath $routeCataloguePath)) { throw "Complete route catalogue SQL not found: $routeCataloguePath" }
-    Write-Host 'Applying all 99 mapped routes, 358 stops, and their ordered stop links...'
+    Write-Host 'Applying all 99 mapped routes, 359 shared stop labels, and their ordered stop links...'
     $routeCatalogueCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $routeCataloguePath + '"'
     & $env:ComSpec /d /s /c $routeCatalogueCommand
     if ($LASTEXITCODE -ne 0) { throw 'Complete route catalogue import failed.' }
@@ -128,8 +140,8 @@ try {
     $missingPairsExit = $LASTEXITCODE
     $invalidFares = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM FARE WHERE effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE()) AND (approved_fare IS NULL OR approved_fare<=0 OR distance_km IS NULL OR distance_km<=0)"
     $invalidFaresExit = $LASTEXITCODE
-    if ($routeCountExit -ne 0 -or $routeStopCountExit -ne 0 -or $expectedPairsExit -ne 0 -or $activeFaresExit -ne 0 -or $missingRoutesExit -ne 0 -or $missingPairsExit -ne 0 -or $invalidFaresExit -ne 0 -or [int]$invalidFares -ne 0 -or [int]$routeCount -lt 99 -or [int]$routeStopCount -lt 1586 -or [int]$activeFares -ne [int]$expectedPairs -or [int]$missingRoutes -ne 0 -or [int]$missingPairs -ne 0) {
-        throw "Fare coverage failed. Routes=$routeCount (minimum 99 mapped routes); route-stop links=$routeStopCount (minimum 1586); active fares=$activeFares; expected downstream pairs=$expectedPairs; routes without fares=$missingRoutes; stop pairs without fares=$missingPairs; invalid fares=$invalidFares."
+    if ($routeCountExit -ne 0 -or $routeStopCountExit -ne 0 -or $expectedPairsExit -ne 0 -or $activeFaresExit -ne 0 -or $missingRoutesExit -ne 0 -or $missingPairsExit -ne 0 -or $invalidFaresExit -ne 0 -or [int]$invalidFares -ne 0 -or [int]$routeCount -lt 150 -or [int]$routeStopCount -lt 2672 -or [int]$activeFares -ne [int]$expectedPairs -or [int]$missingRoutes -ne 0 -or [int]$missingPairs -ne 0) {
+        throw "Fare coverage failed. Routes=$routeCount (minimum 150 populated routes); route-stop links=$routeStopCount (minimum 2672); active fares=$activeFares; expected downstream pairs=$expectedPairs; routes without fares=$missingRoutes; stop pairs without fares=$missingPairs; invalid fares=$invalidFares."
     }
     Write-Host "Verified: $routeCount routes, $routeStopCount route-stop links, and $activeFares active fares; every downstream stop pair is covered."
 

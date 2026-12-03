@@ -70,16 +70,18 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   echo "Current route fares remain active beyond today."
   echo "Unpublished operator licence and vehicle registration placeholders cleared."
   mysql_admin "$DB_NAME" < /var/www/html/docker/cleanup-duplicate-curated-routes.sql
-  echo "Duplicate unpriced curated routes removed; legacy routes with fare history preserved."
+  mysql_admin "$DB_NAME" < /var/www/html/docker/repair-curated-route-names.sql
+  echo "Curated route labels normalized; existing route IDs, fares and complaints preserved."
 
   # Avoid re-importing the full course dataset on every restart. Reconcile it only
   # when the fixed route catalogue or the required course records are incomplete.
-  catalogue_ready=$(mysql_admin "$DB_NAME" -Nse "SELECT IF((SELECT COUNT(*) FROM ROUTE)>=99 AND (SELECT COUNT(*) FROM STOP)>=358 AND (SELECT COUNT(*) FROM ROUTE_STOP)>=1586 AND (SELECT COUNT(*) FROM BUS_OPERATOR)>0 AND (SELECT COUNT(*) FROM BUS)>0 AND (SELECT COUNT(*) FROM \`USER\`)>0 AND (SELECT COUNT(*) FROM COMPLAINT)>0 AND (SELECT COUNT(*) FROM COMPLAINT_PHOTO)>0 AND (SELECT COUNT(*) FROM COMPLAINT_REVIEW)>0,1,0)")
+  catalogue_ready=$(mysql_admin "$DB_NAME" -Nse "SELECT IF((SELECT COUNT(*) FROM ROUTE)>=150 AND (SELECT COUNT(*) FROM STOP)>=358 AND (SELECT COUNT(*) FROM ROUTE_STOP)>=2672 AND (SELECT COUNT(*) FROM BUS_OPERATOR)>0 AND (SELECT COUNT(*) FROM BUS)>0 AND (SELECT COUNT(*) FROM \`USER\`)>0 AND (SELECT COUNT(*) FROM COMPLAINT)>0 AND (SELECT COUNT(*) FROM COMPLAINT_PHOTO)>0 AND (SELECT COUNT(*) FROM COMPLAINT_REVIEW)>0,1,0)")
   if [ "$catalogue_ready" != "1" ]; then
     data_migration_ran=1
     echo "Reconciling the route catalogue and course records."
     mysql_admin "$DB_NAME" < /var/www/html/docker/course-population.sql
     mysql_admin "$DB_NAME" < /var/www/html/docker/cleanup-duplicate-curated-routes.sql
+    mysql_admin "$DB_NAME" < /var/www/html/docker/curated-dhaka-routes.sql
     mysql_admin "$DB_NAME" < /var/www/html/docker/complete-route-catalogue.sql
     mysql_admin "$DB_NAME" < /var/www/html/docker/cleanup-duplicate-curated-routes.sql
     echo "Route catalogue and ten-table course data reconciled."
@@ -113,8 +115,8 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   else
     echo "Complete route-distance fare schedule already present; skipping fare rebuild."
   fi
-  if [ "$route_count" -lt "99" ] || [ "$route_stop_count" -lt "1586" ] || [ "$active_fares" != "$expected_pairs" ] || [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ] || [ "$invalid_fares" != "0" ]; then
-    echo "ERROR: fare coverage failed (routes=$route_count (minimum 99), route_stops=$route_stop_count (minimum 1586), active_fares=$active_fares, expected_pairs=$expected_pairs, missing_routes=$missing_routes, missing_pairs=$missing_pairs, invalid_fares=$invalid_fares)."
+  if [ "$route_count" -lt "150" ] || [ "$route_stop_count" -lt "2672" ] || [ "$active_fares" != "$expected_pairs" ] || [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ] || [ "$invalid_fares" != "0" ]; then
+    echo "ERROR: fare coverage failed (routes=$route_count (minimum 150), route_stops=$route_stop_count (minimum 2672), active_fares=$active_fares, expected_pairs=$expected_pairs, missing_routes=$missing_routes, missing_pairs=$missing_pairs, invalid_fares=$invalid_fares)."
     exit 1
   fi
   echo "Verified: $route_count routes, $route_stop_count route-stop links, $active_fares covered downstream pairs, and $invalid_fares invalid fare rows."

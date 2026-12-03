@@ -66,6 +66,8 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
 
   data_migration_ran=0
   mysql_admin "$DB_NAME" < /var/www/html/docker/nullable-identifiers.sql
+  mysql_admin "$DB_NAME" < /var/www/html/docker/repair-current-fares.sql
+  echo "Current route fares remain active beyond today."
   echo "Unpublished operator licence and vehicle registration placeholders cleared."
   mysql_admin "$DB_NAME" < /var/www/html/docker/cleanup-duplicate-curated-routes.sql
   echo "Duplicate unpriced curated routes removed; legacy routes with fare history preserved."

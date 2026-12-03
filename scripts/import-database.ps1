@@ -62,6 +62,12 @@ try {
     & $env:ComSpec /d /s /c $identifierCommand
     if ($LASTEXITCODE -ne 0) { throw 'Nullable identifier migration failed.' }
 
+    $fareRepairPath = Join-Path $repoRoot 'docker\repair-current-fares.sql'
+    if (-not (Test-Path -LiteralPath $fareRepairPath)) { throw "Current fare repair migration not found: $fareRepairPath" }
+    $fareRepairCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $fareRepairPath + '"'
+    & $env:ComSpec /d /s /c $fareRepairCommand
+    if ($LASTEXITCODE -ne 0) { throw 'Current fare repair migration failed.' }
+
     $cleanupPath = Join-Path $repoRoot 'docker\cleanup-duplicate-curated-routes.sql'
     if (-not (Test-Path -LiteralPath $cleanupPath)) { throw "Route cleanup migration not found: $cleanupPath" }
     Write-Host 'Removing duplicate unpriced curated routes and the retired starter route...'

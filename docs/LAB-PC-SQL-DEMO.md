@@ -164,9 +164,7 @@ The expected result for `missing_downstream_pairs` is **0**.
 SELECT r.route_name,
        sf.stop_name AS boarding_stop,
        st.stop_name AS destination_stop,
-       f.distance_km,
-       f.rate_per_km,
-       f.approved_fare AS calculated_fare
+       f.approved_fare AS stored_fare
 FROM FARE f
 JOIN ROUTE r ON r.route_id = f.route_id
 JOIN STOP sf ON sf.stop_id = f.from_stop_id
@@ -178,7 +176,7 @@ WHERE r.route_name = 'Al Madina Plus One: Nandan Park to Kamalapur'
   AND (f.effective_to IS NULL OR f.effective_to >= CURDATE());
 ```
 
-The route distance is 8.10 km; at Tk 2.70/km, the calculated fare is Tk 21.87. The calculation uses the Tk 10 minimum. Route-specific operator tariffs may differ.
+The fare amount is stored in `FARE.approved_fare`. The submitted ERD does not add distance or rate columns to the FARE table.
 
 ## Step 7: Show the live Fareline application
 

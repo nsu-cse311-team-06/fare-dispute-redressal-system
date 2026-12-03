@@ -1,4 +1,0 @@
--- Legacy starter fixtures are intentionally disabled.
--- The approved schema SQL remains read-only and unchanged.
--- Public route and fare-chart reference data is loaded by the separate migrations.
--- The complete course population is loaded by docker/course-population.sql.

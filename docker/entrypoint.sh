@@ -13,7 +13,7 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   DB_ADMIN_PASSWORD="${DB_ADMIN_PASSWORD:-${DB_PASSWORD:-}}"
 
   mysql_admin() {
-    MYSQL_PWD="$DB_ADMIN_PASSWORD" mysql --protocol=TCP --connect-timeout=5 \
+    MYSQL_PWD="$DB_ADMIN_PASSWORD" mysql --default-character-set=utf8mb4 --protocol=TCP --connect-timeout=5 \
       -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "$DB_ADMIN_USER" "$@"
   }
 
@@ -74,7 +74,9 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
 
   echo "Applying source-listed Dhaka route catalogue and removing only known legacy demo rows."
   mysql_admin "$DB_NAME" < /var/www/html/docker/real-dhaka-routes.sql
-  echo "Dhaka route catalogue reconciliation completed."
+  echo "Legacy source catalogue reconciled."
+  mysql_admin "$DB_NAME" < /var/www/html/docker/curated-dhaka-routes.sql
+  echo "Curated 50-route catalogue reconciliation completed."
 fi
 
 # Normalize Apache modules at startup so only the PHP-compatible prefork MPM is loaded.

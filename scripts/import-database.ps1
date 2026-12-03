@@ -33,7 +33,7 @@ $tempSql = Join-Path ([IO.Path]::GetTempPath()) ("fareline-import-" + [guid]::Ne
 
 try {
     $env:MYSQL_PWD = [string]$Password
-    $connectionArgs = @('--protocol=TCP', '-h', $HostName, '-P', [string]$Port, '-u', $User)
+    $connectionArgs = @('--default-character-set=utf8mb4', '--protocol=TCP', '-h', $HostName, '-P', [string]$Port, '-u', $User)
 
     $exists = & $mysql @connectionArgs -Nse "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '$DatabaseName'"
     if ($LASTEXITCODE -ne 0) {
@@ -56,7 +56,8 @@ try {
     [IO.File]::WriteAllText($tempSql, $sql, (New-Object Text.UTF8Encoding($false)))
 
     Write-Host "Importing approved schema into '$DatabaseName' using SQL..."
-    Get-Content -LiteralPath $tempSql -Raw | & $mysql @connectionArgs
+    $schemaCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' < "' + $tempSql + '"'
+    & $env:ComSpec /d /s /c $schemaCommand
     if ($LASTEXITCODE -ne 0) {
         throw 'SQL import failed. The database may contain a partial import; inspect it before retrying.'
     }
@@ -67,9 +68,21 @@ try {
     }
 
     Write-Host 'Applying source-listed Dhaka route catalogue and removing known legacy demo rows using SQL...'
-    Get-Content -LiteralPath $catalogPath -Raw | & $mysql @connectionArgs $DatabaseName
+    $catalogCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $catalogPath + '"'
+    & $env:ComSpec /d /s /c $catalogCommand
     if ($LASTEXITCODE -ne 0) {
         throw 'Dhaka route catalogue SQL failed. Inspect the database before retrying.'
+    }
+
+    $curatedPath = Join-Path $repoRoot 'docker\curated-dhaka-routes.sql'
+    if (-not (Test-Path -LiteralPath $curatedPath)) {
+        throw "Curated Dhaka route catalogue SQL not found: $curatedPath"
+    }
+    Write-Host 'Applying curated 50-route dataset with ordered stop sequences...'
+    $curatedCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $curatedPath + '"'
+    & $env:ComSpec /d /s /c $curatedCommand
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Curated Dhaka route catalogue SQL failed. Inspect the database before retrying.'
     }
 
     $verification = @"

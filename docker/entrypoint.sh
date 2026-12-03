@@ -64,13 +64,21 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
     fi
   fi
 
-  echo "Applying source-listed Dhaka route catalogue and removing only known legacy starter rows."
-  mysql_admin "$DB_NAME" < /var/www/html/docker/real-dhaka-routes.sql
-  echo "Legacy source catalogue reconciled."
-  mysql_admin "$DB_NAME" < /var/www/html/docker/curated-dhaka-routes.sql
-  echo "Curated 50-route catalogue reconciliation completed."
   mysql_admin "$DB_NAME" < /var/www/html/docker/nullable-identifiers.sql
   echo "Unpublished operator licence and vehicle registration placeholders cleared."
+
+  # Avoid re-importing the full course dataset on every restart. Reconcile it only
+  # when the fixed route catalogue or the required course records are incomplete.
+  catalogue_ready=$(mysql_admin "$DB_NAME" -Nse "SELECT IF((SELECT COUNT(*) FROM ROUTE)=99 AND (SELECT COUNT(*) FROM STOP)=358 AND (SELECT COUNT(*) FROM ROUTE_STOP)=1586 AND (SELECT COUNT(*) FROM BUS_OPERATOR)>=50 AND (SELECT COUNT(*) FROM BUS)>=50 AND (SELECT COUNT(*) FROM \`USER\`)>=13 AND (SELECT COUNT(*) FROM COMPLAINT)>=20 AND (SELECT COUNT(*) FROM COMPLAINT_PHOTO)>=10 AND (SELECT COUNT(*) FROM COMPLAINT_REVIEW)>=15 AND NOT EXISTS (SELECT 1 FROM ROUTE WHERE route_name='Bonoshri to Mohammadpur Shia Mosque'),1,0)")
+  if [ "$catalogue_ready" != "1" ]; then
+    echo "Reconciling the route catalogue and course records."
+    mysql_admin "$DB_NAME" < /var/www/html/docker/real-dhaka-routes.sql
+    mysql_admin "$DB_NAME" < /var/www/html/docker/curated-dhaka-routes.sql
+    mysql_admin "$DB_NAME" < /var/www/html/docker/course-population.sql
+    echo "Route catalogue and ten-table course data reconciled."
+  else
+    echo "Complete route catalogue and course data already present; skipping full data import."
+  fi
 
   # Restore the generated course-evidence assets into the persistent upload volume
   # without overwriting files uploaded by passengers.
@@ -79,17 +87,21 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
     chown www-data:www-data "$UPLOAD_DIR"/course-evidence-*.jpg 2>/dev/null || true
   fi
 
-  # Additive, idempotent data population for every approved table.
-  mysql_admin "$DB_NAME" < /var/www/html/docker/course-population.sql
-  echo "Complete ten-table course data population verified by migration output."
-  mysql_admin "$DB_NAME" < /var/www/html/docker/map-calculated-fares.sql
-  echo "Route-distance fare coverage applied for every route and downstream stop pair."
   route_count=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE")
   route_stop_count=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE_STOP")
   expected_pairs=$(mysql_admin "$DB_NAME" -Nse "SELECT COALESCE(SUM(pair_count),0) FROM (SELECT COUNT(*)*(COUNT(*)-1)/2 AS pair_count FROM ROUTE_STOP GROUP BY route_id) route_pairs")
   active_fares=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM FARE WHERE BINARY fare_basis=BINARY 'Route distance Tk 2.70/km' AND effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())")
   missing_routes=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
   missing_pairs=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=a.route_id AND f.from_stop_id=a.stop_id AND f.to_stop_id=b.stop_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
+  if [ "$active_fares" != "$expected_pairs" ] || [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ]; then
+    echo "Rebuilding the route-distance fare schedule."
+    mysql_admin "$DB_NAME" < /var/www/html/docker/map-calculated-fares.sql
+    active_fares=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM FARE WHERE BINARY fare_basis=BINARY 'Route distance Tk 2.70/km' AND effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())")
+    missing_routes=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
+    missing_pairs=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=a.route_id AND f.from_stop_id=a.stop_id AND f.to_stop_id=b.stop_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
+  else
+    echo "Complete route-distance fare schedule already present; skipping fare rebuild."
+  fi
   if [ "$route_count" != "99" ] || [ "$route_stop_count" != "1586" ] || [ "$active_fares" != "$expected_pairs" ] || [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ]; then
     echo "ERROR: fare coverage failed (routes=$route_count/99, route_stops=$route_stop_count/1586, active_fares=$active_fares, expected_pairs=$expected_pairs, missing_routes=$missing_routes, missing_pairs=$missing_pairs)."
     exit 1

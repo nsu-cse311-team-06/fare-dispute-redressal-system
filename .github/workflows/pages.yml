@@ -23,39 +23,18 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-
-      - name: Prepare static site
-        run: |
-          mkdir -p _site
-          cp public/index.html public/app.js public/styles.css _site/
-
-      - name: Add a prominent live-app button
-        run: |
-          python - <<'PY'
-          import os
-          from pathlib import Path
-
-          index = Path("_site/index.html")
-          html = index.read_text(encoding="utf-8")
-          marker = '      <div class="account-area" id="accountArea">'
-          button = '        <a class="button button-dark pages-live-cta" href="https://fareline-production.up.railway.app/" target="_blank" rel="noopener noreferrer">Open live Fareline ↗</a>'
-          version = os.environ.get("GITHUB_SHA")
-          if marker not in html:
-              raise SystemExit("Could not find the account area in the Pages index.")
-          if not version:
-              raise SystemExit("Could not determine the Pages asset version.")
-          html = html.replace('href="styles.css"', f'href="styles.css?v={version}"', 1)
-          html = html.replace('src="app.js"', f'src="app.js?v={version}"', 1)
-          if 'href="https://fareline-production.up.railway.app/"' not in html:
-              html = html.replace(marker, marker + "\n" + button, 1)
-          index.write_text(html, encoding="utf-8")
-          PY
-
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Validate repository text encoding
+        run: python scripts/check-text-encoding.py
+      - name: Build static preview with production links
+        run: python scripts/build-pages-preview.py
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

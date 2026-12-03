@@ -1,4 +1,4 @@
-﻿# Fareline â€” Beginner's Lab Guide: Run SQL CRUD with XAMPP and Railway
+# Fareline — Beginner's Lab Guide: Run SQL CRUD with XAMPP and Railway
 
 ## What you will do
 
@@ -24,7 +24,7 @@ You need:
 
 You do **not** need to start Apache or MySQL in the XAMPP Control Panel for this practical. We are using XAMPP's MySQL client to connect to the online Railway database, not the PC's local database.
 
-## Step 1 â€” Download the project
+## Step 1 — Download the project
 
 1. Open the project repository: https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system
 2. Click the green **Code** button.
@@ -35,7 +35,7 @@ You do **not** need to start Apache or MySQL in the XAMPP Control Panel for this
 
 Keep this folder open. You will need its full location in Step 4.
 
-## Step 2 â€” Get the database connection details
+## Step 2 — Get the database connection details
 
 1. Open the Railway project: https://railway.com/project/b363abd9-ec5b-4823-ba9f-b4683e7f86e6
 2. Select the **production** environment.
@@ -50,7 +50,7 @@ The connection endpoint for the currently configured TCP proxy is:
 
 Do not publish the password in GitHub, messages, screenshots, or the SQL file.
 
-## Step 3 â€” Open the XAMPP MySQL command line
+## Step 3 — Open the XAMPP MySQL command line
 
 1. On Windows, press the **Windows key**.
 2. Type `Command Prompt`.
@@ -83,7 +83,7 @@ mysql>
 
 You are now connected to the online database. Keep this window open.
 
-## Step 4 â€” Run the CRUD practical file
+## Step 4 — Run the CRUD practical file
 
 At the `mysql>` prompt, run the SQL file using the `SOURCE` command.
 
@@ -108,7 +108,7 @@ SOURCE C:/Users/Student/Downloads/fare-dispute-redressal-system-main/scripts/lab
 
 **Path reminder:** In the `SOURCE` command, use forward slashes `/` in the path, as shown above. Keep the space after `SOURCE` and the semicolon at the end.
 
-## Step 5 â€” Understand what the output means
+## Step 5 — Understand what the output means
 
 The SQL file performs the operations in this order:
 
@@ -122,7 +122,7 @@ The SQL file performs the operations in this order:
 
 The `operator_id` is captured automatically by the script. You do not need to make up an ID or edit the SQL.
 
-## Step 6 â€” Show the live Fareline application
+## Step 6 — Show the live Fareline application
 
 1. Open a web browser on the lab PC.
 2. Visit https://fareline-production.up.railway.app/

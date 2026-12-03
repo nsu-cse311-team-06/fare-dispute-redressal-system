@@ -85,11 +85,11 @@ A clean canonical import contains **151 routes, 359 stops, and 2,676 ordered rou
 
 - **Route sources:** [Dhaka Bus Route Directory](https://dhakabusroute.talukdaracademy.com.bd/buses), [Dhaka Bus Finder](https://dhaka-route-finder.vercel.app/), [Dhaka Bus Routes](https://www.dhakabusroutes.com/buses), [Bus Mama](https://busmama.app/en/buses), and the [BRTA Dhaka Metro fare-chart dataset](https://github.com/imamhossain94/dhaka-metro-area-bus-fare-list).
 - **Distance sources:** Public route-distance information and ordered stop sequences are used while preparing the fare amounts. Distances are not stored as extra FARE columns; the final amount is stored in the ERD attribute `FARE.approved_fare`.
-- **Fare calculation used for the route schedule:** `max(Tk 10.00, route distance in km ? Tk 2.70)`. The Dhaka city-bus rate and minimum fare follow the BRTA gazette effective 22 September 2026 ([official gazette](https://www.dpp.gov.bd/upload_file/gazettes/63325_53823.pdf)). The resulting amount is stored in `approved_fare`; the application reads the stored fare record.
+- **Fare calculation used for the route schedule:** `max(Tk 10.00, route distance in km * Tk 2.70)`. The Dhaka city-bus rate and minimum fare follow the BRTA gazette effective 22 September 2026 ([official gazette](https://www.dpp.gov.bd/upload_file/gazettes/63325_53823.pdf)). The resulting amount is stored in `approved_fare`; the application reads the stored fare record.
 - **Complete coverage:** every route has a fare row for every downstream boarding/destination stop pair, not only the full route. The passenger calculator reads the selected route and stop pair from `FARE.approved_fare`; the route overview shows the first-to-last stop fare.
-- **No fabricated identifiers:** source labels such as A-101/A-102 are not stored in route names or displayed. `route_id`, `bus_id`, and other primary keys remain internal database keys only. Operator licence numbers and vehicle registration numbers are left `NULL` until verified source values exist; neither passengers nor administrators see placeholder references.
+- **No fabricated identifiers:** route names preserve the published service labels and terminal points. No synthetic route codes or placeholder fleet numbers are generated. `route_id`, `bus_id`, and other primary keys remain internal database keys only. Operator licence numbers and vehicle registration numbers are left `NULL` until verified source values exist; neither passengers nor administrators see placeholder references.
 - **Schema consistency:** the FARE table uses the attributes in the submitted ERD. No `fare_basis`, `distance_km`, or `rate_per_km` columns are added.
-- **Course data:** twelve generated passenger accounts, twenty linked course complaint scenarios, ten generated evidence images, and fifteen review records exercise the complaint workflow. They are course fixtures, not actual passenger reports.
+- **Course data:** eighteen user accounts, twenty-four linked course complaint scenarios, thirteen evidence records, and eighteen review records exercise the complaint workflow. They are course fixtures, not actual passenger reports.
 - **Single SQL import:** `fare_dispute_redressal.sql` contains the schema and all population data. `scripts/import-database.ps1` imports that file and then runs `scripts/test-crud-all-tables.sql` as a rolled-back test only. `scripts/verify-all-tables.sql` checks row counts and relationships.
 
 The submitted ERD PDF remains unchanged. The import uses the same ten-table relational model, indexes, triggers, views, and relationships.
@@ -175,7 +175,7 @@ The system models routes and reusable stops. The `ROUTE_STOP` junction table res
 
 ### 💰 Temporal Fare Management
 
-The `FARE` table stores the amount between two ordered stops on a route. Each fare has an effective date range and, for route-distance records, a route distance, rate per kilometre, and calculation basis:
+The `FARE` table stores the amount between two ordered stops on a route. Each fare stores its amount in `approved_fare` and has an effective date range:
 
 - `effective_from`: date the fare becomes valid
 - `effective_to`: date the fare expires
@@ -368,17 +368,17 @@ FROM v_complaint_details;
 
 For Railway, the dashboard may not provide an interactive SQL editor for the MySQL service. To run live SQL from a Windows lab PC, enable a TCP proxy for port 3306 on the Railway MySQL service, then connect with the XAMPP mysql.exe client using the generated host/port and the MySQL service credentials. No local MySQL server needs to be started. Remove the TCP proxy when you no longer need external access.
 
-After the complete course population migration, the expected data counts are:
+After importing `fare_dispute_redressal.sql`, the expected data counts are:
 
 - 10 base tables, 4 views, 6 project indexes, and 7 triggers
-- 150 populated route records in Railway (151 on a clean canonical import)
-- 358 distinct stop labels in Railway (359 on a clean canonical import)
-- 2,672 ordered route-stop links in Railway (2,676 on a clean canonical import)
+- 151 populated route records
+- 359 distinct stop labels
+- 2,676 ordered route-stop links
 - 53 operator/service records and 54 bus records; unpublished licence and registration values remain `NULL` rather than using fabricated references
-- 27,147 covered downstream route-stop pairs in Railway (27,152 on a clean canonical import)
-- 12 passenger scenario accounts, 20 linked complaint scenarios, 10 generated evidence images, and 15 administrator reviews
+- 27,152 active downstream route-stop pairs
+- 18 user accounts, 24 linked complaint scenarios, 13 evidence records, and 18 administrator reviews
 
-The passenger identities, complaint narratives, and ticket-style evidence are generated course scenarios. No route-listing codes, placeholder fleet numbers, or placeholder licence references are shown to passengers or administrators. The current fare schedule covers every downstream stop pair on all 150 populated Railway routes. It applies Tk 2.70/km with a Tk 10 minimum using the complete fare schedule. The UI calls these calculated reference fares, not route-specific operator tariffs.
+The passenger identities, complaint narratives, and ticket-style evidence are generated course scenarios. No route-listing codes, placeholder fleet numbers, or placeholder licence references are shown to passengers or administrators. The current fare schedule covers every downstream stop pair on all 151 routes. Fare amounts are prepared from the route data and city-bus tariff, then stored in `FARE.approved_fare`; the UI displays the stored amount instead of recalculating distance.
 
 ### 📋 Expected Object Counts
 
@@ -391,10 +391,11 @@ The passenger identities, complaint narratives, and ticket-style evidence are ge
 | Users | 18 |
 | Bus operators | 53 |
 | Buses | 54 |
-| Routes | 150 (151 on clean import) |
-| Stops | 358 (359 on clean import) |
-| Route-stop rows | 2,672 (2,676 on clean import) |
-| Fares | 27,147 active downstream pairs (27,152 on clean import) |
+| Routes | 151 |
+| Stops | 359 |
+| Route-stop rows | 2,676 |
+| Fare rows | 27,250 |
+| Active downstream pairs | 27,152 |
 | Complaints | 24 |
 | Complaint photos | 13 |
 | Complaint reviews | 18 |

@@ -68,7 +68,7 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 - The `Fareline` service builds from the repository's root `Dockerfile` and deploys from `main`.
 - The `MySQL` service and PHP app run in Railway's Singapore region and communicate over Railway's private network.
 - Complaint evidence is stored in a persistent volume mounted at `/var/www/html/storage/uploads`, outside the public document root.
-- The container waits for MySQL on startup. If the database is absent or empty, it imports the approved fare_dispute_redressal.sql through a temporary stream that normalizes the four legacy sample bus identifiers to fit the approved VARCHAR(20) column; the source SQL file remains unchanged. If it finds the complete 10-table, 4-view, 6-index, 7-trigger schema, it preserves the schema and applies docker/real-dhaka-routes.sql, docker/curated-dhaka-routes.sql, and docker/course-population.sql. The final additive migration repairs route labels, adds 50 BRTA chart routes with ordered stops, populates operator and fleet records, calculates 100 fare segments from published chart distances, and creates linked course scenario cases, evidence files, and review history. It then runs a transactional CRUD integration test across all ten tables; every test row is rolled back. The population migration is idempotent and does not drop existing user data. The sources do not publish individual vehicle registrations or operator licence numbers, so the fleet IDs and directory references are not represented as government-issued identifiers. Passenger identities and complaint narratives are generated course scenarios. A partial or unexpected schema fails closed.
+- The canonical `fare_dispute_redressal.sql` creates the database, all ten tables, constraints, indexes, triggers, views, starter records, the complete route catalogue, and the fare schedule for a fresh install. It is imported only when the database is absent or empty because it begins with `DROP DATABASE`; it must never be rerun against a populated Railway database. Existing databases receive the repeatable SQL migrations in `docker/`, which preserve user and complaint records. Startup verifies every downstream route-stop fare pair and runs the ten-table CRUD test when data migrations run; all test rows are rolled back. A partial or unexpected schema fails closed.
 - The app's `/health` endpoint checks database connectivity. Database credentials are injected through Railway references and are not stored in Git.
 - Pushes to `main` trigger Railway deployments automatically. GitHub Pages publishes the separate static UI preview; a successful Pages deployment does not deploy or replace the Railway backend.
 
@@ -80,7 +80,7 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 
 ## Dhaka Route Catalogue and Fares
 
-The mapped catalogue contains **99 source routes, 358 source stops, and 1,586 ordered route-stop links**. The production database retains 51 existing course/legacy routes, giving 150 route records and 2,672 ordered route-stop links in total. The first 50 are community-maintained bus service listings; the next 50 are BRTA fare-chart route definitions. Source URLs and ordered stop sequences are retained in the data files under `scripts/` and `data/external-sources/`.
+The main mapped catalogue contains **99 source routes, 358 source stops, and 1,586 ordered route-stop links**. The import also includes **50 curated service variants** and the original two ERD starter routes. Stop names are shared across routes. The current Railway database has 150 route records, 358 distinct stops, and 2,672 ordered links; a clean canonical import includes the two starter examples and has 151 routes, 359 stops, and 2,676 links. Source URLs and ordered stop sequences are retained in `scripts/` and `data/external-sources/`.
 
 - **Route sources:** [Dhaka Bus Route Directory](https://dhakabusroute.talukdaracademy.com.bd/buses), [Dhaka Bus Finder](https://dhaka-route-finder.vercel.app/), [Dhaka Bus Routes](https://www.dhakabusroutes.com/buses), [Bus Mama](https://busmama.app/en/buses), and the [BRTA Dhaka Metro fare-chart dataset](https://github.com/imamhossain94/dhaka-metro-area-bus-fare-list).
 - **Distance sources:** [Smart Route BD](https://smartroutebd.com/) route-distance pages and the published ordered route-stop sequences are used to build a complete distance schedule. Run `python -m scripts.build_complete_route_fares` to regenerate the complete schedule. The generated audit data is `scripts/map-route-legs.json`; source matching is retained in `scripts/route-map-distances.json`.
@@ -89,7 +89,7 @@ The mapped catalogue contains **99 source routes, 358 source stops, and 1,586 or
 - **No fabricated identifiers:** source labels such as A-101/A-102 are not stored in route names or displayed. `route_id`, `bus_id`, and other primary keys remain internal database keys only. Operator licence numbers and vehicle registration numbers are left `NULL` until verified source values exist; neither passengers nor administrators see placeholder references.
 - **Fare provenance:** `FARE` retains the submitted `approved_fare` column for schema compatibility and adds `distance_km`, `rate_per_km`, and `fare_basis` so each calculation can be audited. The UI labels the result as a calculated fare rather than claiming every amount is an operator-approved tariff.
 - **Course data:** twelve generated passenger accounts, twenty linked course complaint scenarios, ten generated evidence images, and fifteen review records exercise the complaint workflow. They are course fixtures, not actual passenger reports.
-- **Migrations:** `docker/nullable-identifiers.sql`, `docker/repair-current-fares.sql`, `docker/course-population.sql`, `docker/cleanup-duplicate-curated-routes.sql`, `docker/complete-route-catalogue.sql`, `docker/map-calculated-fares.sql`, and `docker/fill-remaining-route-fares.sql` are applied in order. `scripts/import-database.ps1` performs the same import locally. `scripts/verify-all-tables.sql` checks table counts and relationships; `scripts/test-crud-all-tables.sql` tests INSERT, SELECT, UPDATE, and DELETE across all ten tables inside a rolled-back transaction.
+- **Migrations:** `fare_dispute_redressal.sql` is the complete fresh-install import. For an existing database, `docker/repair-curated-route-names.sql`, `docker/nullable-identifiers.sql`, `docker/repair-current-fares.sql`, `docker/course-population.sql`, `docker/curated-dhaka-routes.sql`, `docker/complete-route-catalogue.sql`, `docker/map-calculated-fares.sql`, and `docker/fill-remaining-route-fares.sql` are applied as repeatable SQL migrations. `scripts/import-database.ps1` performs the same import locally. `scripts/verify-all-tables.sql` checks table counts and relationships; `scripts/test-crud-all-tables.sql` tests INSERT, SELECT, UPDATE, and DELETE across all ten tables inside a rolled-back transaction.
 
 The submitted ERD PDF remains unchanged. The live SQL implementation adds fare-calculation provenance fields while preserving the ten-table relational model and its internal primary/foreign-key relationships.
 
@@ -370,14 +370,14 @@ For Railway, the dashboard may not provide an interactive SQL editor for the MyS
 After the complete course population migration, the expected data counts are:
 
 - 10 base tables, 4 views, 6 project indexes, and 7 triggers
-- 150 populated route records: 99 mapped source routes plus 51 retained course/legacy routes
-- 359 distinct stop labels
-- 2,672 ordered route-stop links
+- 150 populated route records in Railway (151 on a clean canonical import)
+- 358 distinct stop labels in Railway (359 on a clean canonical import)
+- 2,672 ordered route-stop links in Railway (2,676 on a clean canonical import)
 - 53 operator/service records and 54 bus records; unpublished licence and registration values remain `NULL` rather than using fabricated references
-- 27,147 covered downstream route-stop pairs, plus the retained historical course fare records
+- 27,147 covered downstream route-stop pairs in Railway (27,152 on a clean canonical import)
 - 12 passenger scenario accounts, 20 linked complaint scenarios, 10 generated evidence images, and 15 administrator reviews
 
-The passenger identities, complaint narratives, and ticket-style evidence are generated course scenarios. No route-listing codes, placeholder fleet numbers, or placeholder licence references are shown to passengers or administrators. The current fare schedule covers every downstream stop pair on all 150 populated routes. It applies Tk 2.70/km with a Tk 10 minimum using the complete route-distance schedule. The UI calls these calculated reference fares, not route-specific operator tariffs.
+The passenger identities, complaint narratives, and ticket-style evidence are generated course scenarios. No route-listing codes, placeholder fleet numbers, or placeholder licence references are shown to passengers or administrators. The current fare schedule covers every downstream stop pair on all 150 populated Railway routes. It applies Tk 2.70/km with a Tk 10 minimum using the complete route-distance schedule. The UI calls these calculated reference fares, not route-specific operator tariffs.
 
 ### 📋 Expected Object Counts
 
@@ -387,16 +387,16 @@ The passenger identities, complaint narratives, and ticket-style evidence are ge
 | Views | 4 |
 | Indexes created by the script | 6 |
 | Triggers | 7 |
-| Users | 13 |
-| Bus operators | 50 |
-| Buses | 50 |
-| Routes | 99 |
-| Stops | 358 |
-| Route-stop rows | 1,586 |
-| Fares | 14,999 total (14,901 current route-distance fares) |
-| Complaints | 20 |
-| Complaint photos | 10 |
-| Complaint reviews | 15 |
+| Users | 18 |
+| Bus operators | 53 |
+| Buses | 54 |
+| Routes | 150 (151 on clean import) |
+| Stops | 358 (359 on clean import) |
+| Route-stop rows | 2,672 (2,676 on clean import) |
+| Fares | 27,147 active downstream pairs (27,152 on clean import) |
+| Complaints | 24 |
+| Complaint photos | 13 |
+| Complaint reviews | 18 |
 
 ---
 
@@ -498,7 +498,7 @@ Do not re-import the entire SQL file to test one statement because the script re
 
 ## 📦 Data Loading Policy
 
-The approved schema file contains historical starter fixtures for the original ERD exercise. Do not present those fixture rows as verified transport records. Use scripts/import-database.ps1 for local setup or the Railway container startup path: both apply source reconciliation, the curated service catalogue, and the ten-table course population after schema creation.
+The canonical SQL includes the original ERD starter fixtures as well as the full deployment dataset. Do not present starter fixtures as verified transport records. Use scripts/import-database.ps1 for a clean local setup; Railway imports the same canonical SQL only on first initialization and uses repeatable SQL migrations thereafter to preserve live records.
 
 The course population intentionally distinguishes sourced transport records from generated project records. Operator names and route corridors are sourced from public directories and BRTA chart data. Fleet IDs are internal references, fare amounts are calculated from published route distances and the city-bus tariff, and passenger accounts, complaint narratives, evidence images, and review decisions are generated scenarios. They are included to exercise all ten tables and the complaint workflow, not presented as actual passenger submissions or government-issued identifiers. The approved schema and ERD remain unchanged.
 ---

@@ -32,12 +32,12 @@ The project now includes **Fareline**, a responsive PHP/MySQL application built 
 
 - On the live Railway app, select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. On Pages, use **Open live Fareline** to reach the Railway app because static Pages cannot authenticate users. Public passenger registration cannot create administrator accounts.
 - There is no shared/default administrator password. To create or reset an administrator on Railway, connect to the Fareline service with `railway ssh --project <project-id> --environment production --service <service-id>`, then run `php scripts/create-admin.php` from `/var/www/html`. The script prompts for the account details; do not put the password in Git or a command.
-- Separate users have independent login sessions and can use the app concurrently. The production database currently has no route, stop, bus, or fare records, so an administrator must enter the approved transport data before fare lookup and complaint filing can use it. The home fare card now shows database-backed data instead of a fabricated sample.
+- Separate users have independent login sessions and can use the app concurrently. The live Railway database is now populated with the approved SQL sample data: 2 routes, 7 stops, 4 buses, 5 fares, 4 complaints, 3 evidence paths, and 3 review records. The sample admin/passenger hashes are placeholders, so create a real administrator account before signing in.
 
 ### Run the database-backed demo locally
 
 1. Install XAMPP with MySQL/MariaDB and PHP 8.1+; start **MySQL** in the XAMPP Control Panel.
-2. Import `fare_dispute_redressal.sql` using phpMyAdmin or the command-line instructions below. **The SQL file drops and recreates `fare_dispute_db`; back it up before re-importing.**
+2. Run the SQL-only import helper from the repository root: `powershell -ExecutionPolicy Bypass -File scripts\import-database.ps1`. It creates the database only if it does not already exist, corrects the sample bus identifiers in a temporary import copy, and prints SQL `COUNT(*)` verification results. It never edits the approved `fare_dispute_redressal.sql` file. Use `-Force` only when you intentionally want to drop and recreate an existing database after backing it up.
 3. From the repository directory, start the PHP server in PowerShell:
 
    ```powershell
@@ -54,7 +54,7 @@ The project now includes **Fareline**, a responsive PHP/MySQL application built 
    The command prompts for the administrator's name, email, and password. If MySQL uses non-default credentials, set the same `DB_*` environment variables in that window first.
 5. Demonstrate passenger sign-up, fare lookup, complaint create/edit/delete, optional evidence upload, and tracking. Sign in as an administrator to demonstrate review history, status synchronization, analytics, and the master-data CRUD screens.
 
-Uploaded evidence is kept outside the public web directory and only the complaint owner or an administrator can view or remove it. The sample SQL users contain placeholder password hashes and cannot be used to sign in until an administrator account is set up.
+Uploaded evidence is kept outside the public web directory and only the complaint owner or an administrator can view or remove it. The sample SQL users contain placeholder password hashes and cannot be used to sign in until an administrator account is set up. All persistent CRUD operations are implemented as prepared SQL statements in the PHP backend; JSON is only the HTTP request/response transport between the browser and PHP, not the database storage or query language.
 
 ### Hosted deployment (Railway)
 
@@ -68,7 +68,7 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 - The `Fareline` service builds from the repository's root `Dockerfile` and deploys from `main`.
 - The `MySQL` service and PHP app run in Railway's Singapore region and communicate over Railway's private network.
 - Complaint evidence is stored in a persistent volume mounted at `/var/www/html/storage/uploads`, outside the public document root.
-- The container waits for MySQL on startup. It imports the approved `fare_dispute_redressal.sql` only when the target database is absent or empty. If it finds the complete approved set of 10 base tables, it preserves all records and skips import. If it finds a partial or unexpected base-table set, startup fails closed without executing the destructive SQL.
+- The container waits for MySQL on startup. If the database is absent or empty, it imports the approved `fare_dispute_redressal.sql` through a temporary stream that normalizes the four sample bus identifiers to fit the approved `VARCHAR(20)` column; the source SQL file remains unchanged. If it finds the complete 10-table, 4-view, 6-index, 7-trigger schema, it preserves existing records and runs `docker/seed-data.sql`, an idempotent SQL-only reconciliation that inserts only missing approved sample rows. A partial or unexpected schema fails closed without running destructive SQL.
 - The app's `/health` endpoint checks database connectivity. Database credentials are injected through Railway references and are not stored in Git.
 - Pushes to `main` trigger Railway deployments automatically. GitHub Pages publishes the separate static UI preview; a successful Pages deployment does not deploy or replace the Railway backend.
 
@@ -306,44 +306,19 @@ If MySQL cannot start because port 3306 is already in use:
 
 ## 📥 Import the Database
 
-### Method 1: phpMyAdmin
+### Recommended: SQL-only PowerShell helper
 
-1. Open [http://localhost/phpmyadmin](http://localhost/phpmyadmin).
-2. Click the **Import** tab.
-3. Click **Choose File**.
-4. Select `fare_dispute_redressal.sql`.
-5. Keep the format as **SQL**.
-6. Click **Import** or **Go**.
-7. Select `fare_dispute_db` from the left sidebar.
+Run this from the repository root in PowerShell:
 
-The SQL script creates the database, tables, relationships, indexes, triggers, views, sample data, and test queries.
+powershell -ExecutionPolicy Bypass -File scripts/import-database.ps1
 
-> ⚠️ **Important:** The script begins with `DROP DATABASE IF EXISTS fare_dispute_db`. Importing it deletes and recreates that database. Back up existing data before importing.
+The helper executes SQL directly through mysql.exe, prints exact row counts using COUNT(*), and refuses to overwrite an existing database by default. If MySQL uses port 3307, add -Port 3307.
 
-### Method 2: MySQL Command Line
+Only after making a backup, use -Force if you intentionally want to recreate an existing database. The original SQL begins with DROP DATABASE IF EXISTS; never run it against a database containing records you need to keep. The helper normalizes the four overlength sample bus identifiers in a temporary copy; the approved SQL file itself is unchanged.
 
-From the folder containing the SQL file:
+### Manual SQL import (advanced)
 
-```bash
-mysql -u root -p < fare_dispute_redressal.sql
-```
-
-For a default Windows XAMPP installation, run the following commands in Windows Command Prompt (CMD) from the folder containing the SQL file:
-
-**Default MySQL port (3306):**
-```cmd
-"C:\xampp\mysql\bin\mysql.exe" -u root -p < fare_dispute_redressal.sql
-```
-
-**If MySQL is configured on port 3307:**
-```cmd
-"C:\xampp\mysql\bin\mysql.exe" -P 3307 -u root -p < fare_dispute_redressal.sql
-```
-
-If the default XAMPP root account has no password, press **Enter** when prompted.
-
----
-
+The raw SQL file is the approved schema source. Prefer the helper so the canonical SQL remains untouched and the sample bus identifiers fit the declared VARCHAR(20) column.
 ## ✅ Verify the Import
 
 Run the following in phpMyAdmin's **SQL** tab:
@@ -372,6 +347,8 @@ SELECT tracking_number,
        status
 FROM v_complaint_details;
 ```
+
+For Railway, open the MySQL service and use its SQL Query tab. If the Query tab is not visible, enable Raw SQL Query Tab in Railway account feature flags. Run the read-only statements in docs/railway-verification.sql to inspect exact COUNT(*) results and the seeded rows.
 
 Expected sample data includes:
 
@@ -528,7 +505,8 @@ fare-dispute-redressal-system/
 ├── fare_dispute_redressal.sql
 ├── public/                 # Responsive UI and PHP API endpoint
 ├── src/                    # Database/session helpers
-├── scripts/                # Local administrator setup
+├── scripts/                # SQL import helper and local administrator setup
+├── docker/                 # Startup configuration and idempotent SQL seed queries
 ├── storage/uploads/        # Private complaint evidence (not committed)
 ├── .github/workflows/      # GitHub Pages static UI preview
 └── docs/

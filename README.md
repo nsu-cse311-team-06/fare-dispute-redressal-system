@@ -80,7 +80,7 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 
 ## Dhaka Route Catalogue and Fares
 
-The combined catalogue contains **99 unique route records, 358 distinct stops, and 1,586 ordered route-stop links**. The first 50 are community-maintained bus service listings; the next 50 are BRTA fare-chart route definitions. Source URLs and ordered stop sequences are retained in the data files under `scripts/` and `data/external-sources/`.
+The mapped catalogue contains **99 source routes, 358 source stops, and 1,586 ordered route-stop links**. The database also retains two course/legacy route records, giving 101 routes, 359 stop labels, and 1,596 ordered links in the complete populated database. The first 50 are community-maintained bus service listings; the next 50 are BRTA fare-chart route definitions. Source URLs and ordered stop sequences are retained in the data files under `scripts/` and `data/external-sources/`.
 
 - **Route sources:** [Dhaka Bus Route Directory](https://dhakabusroute.talukdaracademy.com.bd/buses), [Dhaka Bus Finder](https://dhaka-route-finder.vercel.app/), [Dhaka Bus Routes](https://www.dhakabusroutes.com/buses), [Bus Mama](https://busmama.app/en/buses), and the [BRTA Dhaka Metro fare-chart dataset](https://github.com/imamhossain94/dhaka-metro-area-bus-fare-list).
 - **Distance sources:** [Smart Route BD](https://smartroutebd.com/) route-distance pages and the published ordered route-stop sequences are used to build a complete distance schedule. Run `python -m scripts.build_complete_route_fares` to regenerate the complete schedule. The generated audit data is `scripts/map-route-legs.json`; source matching is retained in `scripts/route-map-distances.json`.
@@ -89,7 +89,7 @@ The combined catalogue contains **99 unique route records, 358 distinct stops, a
 - **No fabricated identifiers:** source labels such as A-101/A-102 are not stored in route names or displayed. `route_id`, `bus_id`, and other primary keys remain internal database keys only. Operator licence numbers and vehicle registration numbers are left `NULL` until verified source values exist; neither passengers nor administrators see placeholder references.
 - **Fare provenance:** `FARE` retains the submitted `approved_fare` column for schema compatibility and adds `distance_km`, `rate_per_km`, and `fare_basis` so each calculation can be audited. The UI labels the result as a calculated fare rather than claiming every amount is an operator-approved tariff.
 - **Course data:** twelve generated passenger accounts, twenty linked course complaint scenarios, ten generated evidence images, and fifteen review records exercise the complaint workflow. They are course fixtures, not actual passenger reports.
-- **Migrations:** `docker/real-dhaka-routes.sql`, `docker/curated-dhaka-routes.sql`, `docker/nullable-identifiers.sql`, `docker/course-population.sql`, and `docker/map-calculated-fares.sql` are applied in order. `scripts/import-database.ps1` performs the same import locally. `scripts/verify-all-tables.sql` checks table counts and relationships; `scripts/test-crud-all-tables.sql` tests INSERT, SELECT, UPDATE, and DELETE across all ten tables inside a rolled-back transaction.
+- **Migrations:** `docker/nullable-identifiers.sql`, `docker/course-population.sql`, `docker/cleanup-duplicate-curated-routes.sql`, `docker/complete-route-catalogue.sql`, `docker/map-calculated-fares.sql`, and `docker/fill-remaining-route-fares.sql` are applied in order. `scripts/import-database.ps1` performs the same import locally. `scripts/verify-all-tables.sql` checks table counts and relationships; `scripts/test-crud-all-tables.sql` tests INSERT, SELECT, UPDATE, and DELETE across all ten tables inside a rolled-back transaction.
 
 The submitted ERD PDF remains unchanged. The live SQL implementation adds fare-calculation provenance fields while preserving the ten-table relational model and its internal primary/foreign-key relationships.
 
@@ -370,14 +370,14 @@ For Railway, the dashboard may not provide an interactive SQL editor for the MyS
 After the complete course population migration, the expected data counts are:
 
 - 10 base tables, 4 views, 6 project indexes, and 7 triggers
-- 99 unique route records from 100 source listings: 50 community-listed services and 50 BRTA fare-chart corridors, with one duplicate journey consolidated
-- 358 distinct stop labels
-- 1,586 ordered route-stop links
-- 50 operator/service records and 50 bus records; unpublished licence and registration values remain `NULL` rather than using fabricated references
-- 14,901 current route-distance fares (one for every downstream stop pair), plus 98 historical course fare records
+- 101 populated route records: 99 mapped source routes plus two retained course/legacy routes
+- 359 distinct stop labels
+- 1,596 ordered route-stop links
+- 53 operator/service records and 54 bus records; unpublished licence and registration values remain `NULL` rather than using fabricated references
+- 14,921 covered downstream route-stop pairs (with 14,926 active fare rows including five preserved administrator-entered overrides), plus 98 historical course fare records
 - 12 passenger scenario accounts, 20 linked complaint scenarios, 10 generated evidence images, and 15 administrator reviews
 
-The passenger identities, complaint narratives, and ticket-style evidence are generated course scenarios. No route-listing codes, placeholder fleet numbers, or placeholder licence references are shown to passengers or administrators. The current fare schedule covers every downstream stop pair on all 99 routes. It applies Tk 2.70/km with a Tk 10 minimum using the complete route-distance schedule. The UI calls these calculated reference fares, not route-specific operator tariffs.
+The passenger identities, complaint narratives, and ticket-style evidence are generated course scenarios. No route-listing codes, placeholder fleet numbers, or placeholder licence references are shown to passengers or administrators. The current fare schedule covers every downstream stop pair on all 101 populated routes. It applies Tk 2.70/km with a Tk 10 minimum using the complete route-distance schedule. The UI calls these calculated reference fares, not route-specific operator tariffs.
 
 ### 📋 Expected Object Counts
 

@@ -14950,7 +14950,9 @@ INSERT INTO FARE (route_id,from_stop_id,to_stop_id,approved_fare,effective_from,
 SELECT r.route_id,sf.stop_id,st.stop_id,t.fare_amount,CURRENT_DATE,NULL,@fareline_map_admin_id,@fareline_fare_basis,t.route_distance_km,t.fare_rate_per_km
 FROM tmp_map_route_fares t JOIN ROUTE r ON r.route_name=t.route_name
 JOIN STOP sf ON LOWER(TRIM(sf.stop_name))=LOWER(TRIM(t.from_stop))
+JOIN ROUTE_STOP rsf ON rsf.route_id=r.route_id AND rsf.stop_id=sf.stop_id
 JOIN STOP st ON LOWER(TRIM(st.stop_name))=LOWER(TRIM(t.to_stop))
+JOIN ROUTE_STOP rst ON rst.route_id=r.route_id AND rst.stop_id=st.stop_id AND rst.stop_order>rsf.stop_order
 ON DUPLICATE KEY UPDATE approved_fare=IF(fare_basis='Admin-entered',approved_fare,VALUES(approved_fare)),distance_km=IF(fare_basis='Admin-entered',distance_km,VALUES(distance_km)),rate_per_km=IF(fare_basis='Admin-entered',rate_per_km,VALUES(rate_per_km)),effective_to=IF(fare_basis='Admin-entered',effective_to,NULL),fare_basis=IF(fare_basis='Admin-entered',fare_basis,VALUES(fare_basis));
 DROP TEMPORARY TABLE tmp_map_route_fares;
 COMMIT;

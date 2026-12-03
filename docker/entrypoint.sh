@@ -64,6 +64,7 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
     fi
   fi
 
+  data_migration_ran=0
   mysql_admin "$DB_NAME" < /var/www/html/docker/nullable-identifiers.sql
   echo "Unpublished operator licence and vehicle registration placeholders cleared."
 
@@ -71,6 +72,7 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   # when the fixed route catalogue or the required course records are incomplete.
   catalogue_ready=$(mysql_admin "$DB_NAME" -Nse "SELECT IF((SELECT COUNT(*) FROM ROUTE)=99 AND (SELECT COUNT(*) FROM STOP)=358 AND (SELECT COUNT(*) FROM ROUTE_STOP)=1586 AND (SELECT COUNT(*) FROM BUS_OPERATOR)>=50 AND (SELECT COUNT(*) FROM BUS)>=50 AND (SELECT COUNT(*) FROM \`USER\`)>=13 AND (SELECT COUNT(*) FROM COMPLAINT)>=20 AND (SELECT COUNT(*) FROM COMPLAINT_PHOTO)>=10 AND (SELECT COUNT(*) FROM COMPLAINT_REVIEW)>=15 AND NOT EXISTS (SELECT 1 FROM ROUTE WHERE route_name='Bonoshri to Mohammadpur Shia Mosque'),1,0)")
   if [ "$catalogue_ready" != "1" ]; then
+    data_migration_ran=1
     echo "Reconciling the route catalogue and course records."
     mysql_admin "$DB_NAME" < /var/www/html/docker/real-dhaka-routes.sql
     mysql_admin "$DB_NAME" < /var/www/html/docker/curated-dhaka-routes.sql
@@ -94,6 +96,7 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   missing_routes=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
   missing_pairs=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=a.route_id AND f.from_stop_id=a.stop_id AND f.to_stop_id=b.stop_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
   if [ "$active_fares" != "$expected_pairs" ] || [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ]; then
+    data_migration_ran=1
     echo "Rebuilding the route-distance fare schedule."
     mysql_admin "$DB_NAME" < /var/www/html/docker/map-calculated-fares.sql
     active_fares=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM FARE WHERE BINARY fare_basis=BINARY 'Route distance Tk 2.70/km' AND effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())")
@@ -107,8 +110,12 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
     exit 1
   fi
   echo "Verified: $route_count routes, $route_stop_count route-stop links, and $active_fares active fares; every downstream stop pair is covered."
-  mysql_admin "$DB_NAME" < /var/www/html/scripts/test-crud-all-tables.sql
-  echo "Transactional CRUD integration tests passed for all ten tables."
+  if [ "$data_migration_ran" = "1" ]; then
+    mysql_admin "$DB_NAME" < /var/www/html/scripts/test-crud-all-tables.sql
+    echo "Transactional CRUD integration tests passed for all ten tables."
+  else
+    echo "All ten tables and the full fare schedule are already complete; skipping repeat CRUD tests on restart."
+  fi
 fi
 
 # Normalize Apache modules at startup so only the PHP-compatible prefork MPM is loaded.

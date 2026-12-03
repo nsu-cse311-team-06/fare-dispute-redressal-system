@@ -55,35 +55,19 @@ try {
         throw 'SQL import failed. The database may contain a partial import; inspect it before retrying.'
     }
 
-    $catalogPath = Join-Path $repoRoot 'docker\real-dhaka-routes.sql'
-    if (-not (Test-Path -LiteralPath $catalogPath)) {
-        throw "Source-listed Dhaka route catalogue SQL not found: $catalogPath"
-    }
-
-    Write-Host 'Applying source-listed Dhaka route catalogue and removing known legacy starter rows using SQL...'
-    $catalogCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $catalogPath + '"'
-    & $env:ComSpec /d /s /c $catalogCommand
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Dhaka route catalogue SQL failed. Inspect the database before retrying.'
-    }
-
-    $curatedPath = Join-Path $repoRoot 'docker\curated-dhaka-routes.sql'
-    if (-not (Test-Path -LiteralPath $curatedPath)) {
-        throw "Curated Dhaka route catalogue SQL not found: $curatedPath"
-    }
-    Write-Host 'Applying curated 50-route dataset with ordered stop sequences...'
-    $curatedCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $curatedPath + '"'
-    & $env:ComSpec /d /s /c $curatedCommand
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Curated Dhaka route catalogue SQL failed. Inspect the database before retrying.'
-    }
-
     $identifierMigration = Join-Path $repoRoot 'docker\\nullable-identifiers.sql'
     if (-not (Test-Path -LiteralPath $identifierMigration)) { throw "Identifier migration not found: $identifierMigration" }
     Write-Host 'Clearing unpublished placeholder licence and registration numbers...'
     $identifierCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $identifierMigration + '"'
     & $env:ComSpec /d /s /c $identifierCommand
     if ($LASTEXITCODE -ne 0) { throw 'Nullable identifier migration failed.' }
+
+    $cleanupPath = Join-Path $repoRoot 'docker\cleanup-duplicate-curated-routes.sql'
+    if (-not (Test-Path -LiteralPath $cleanupPath)) { throw "Route cleanup migration not found: $cleanupPath" }
+    Write-Host 'Removing duplicate unpriced curated routes and the retired starter route...'
+    $cleanupCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $cleanupPath + '"'
+    & $env:ComSpec /d /s /c $cleanupCommand
+    if ($LASTEXITCODE -ne 0) { throw 'Duplicate route cleanup failed.' }
 
     $coursePath = Join-Path $repoRoot 'docker\\course-population.sql'
     if (-not (Test-Path -LiteralPath $coursePath)) {
@@ -95,6 +79,17 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw 'Complete course population SQL failed. Inspect the database before retrying.'
     }
+    & $env:ComSpec /d /s /c $cleanupCommand
+    if ($LASTEXITCODE -ne 0) { throw 'Post-population route cleanup failed.' }
+
+    $routeCataloguePath = Join-Path $repoRoot 'docker\complete-route-catalogue.sql'
+    if (-not (Test-Path -LiteralPath $routeCataloguePath)) { throw "Complete route catalogue SQL not found: $routeCataloguePath" }
+    Write-Host 'Applying all 99 mapped routes, 358 stops, and their ordered stop links...'
+    $routeCatalogueCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $routeCataloguePath + '"'
+    & $env:ComSpec /d /s /c $routeCatalogueCommand
+    if ($LASTEXITCODE -ne 0) { throw 'Complete route catalogue import failed.' }
+    & $env:ComSpec /d /s /c $cleanupCommand
+    if ($LASTEXITCODE -ne 0) { throw 'Post-catalogue cleanup failed.' }
 
     $mapFarePath = Join-Path $repoRoot 'docker\map-calculated-fares.sql'
     if (-not (Test-Path -LiteralPath $mapFarePath)) {
@@ -106,20 +101,29 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw 'Route-distance fare population failed. Inspect the database before retrying.'
     }
+
+    $fallbackFarePath = Join-Path $repoRoot 'docker\fill-remaining-route-fares.sql'
+    if (-not (Test-Path -LiteralPath $fallbackFarePath)) { throw "Fallback fare SQL not found: $fallbackFarePath" }
+    Write-Host 'Filling every remaining downstream stop pair on retained legacy routes...'
+    $fallbackFareCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $fallbackFarePath + '"'
+    & $env:ComSpec /d /s /c $fallbackFareCommand
+    if ($LASTEXITCODE -ne 0) { throw 'Fallback route fare population failed.' }
     $routeCount = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM ROUTE"
     $routeCountExit = $LASTEXITCODE
     $routeStopCount = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM ROUTE_STOP"
     $routeStopCountExit = $LASTEXITCODE
     $expectedPairs = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COALESCE(SUM(pair_count),0) FROM (SELECT COUNT(*)*(COUNT(*)-1)/2 AS pair_count FROM ROUTE_STOP GROUP BY route_id) route_pairs"
     $expectedPairsExit = $LASTEXITCODE
-    $activeFares = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM FARE WHERE BINARY fare_basis=BINARY 'Route distance Tk 2.70/km' AND effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())"
+    $activeFares = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM (SELECT DISTINCT route_id,from_stop_id,to_stop_id FROM FARE WHERE effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())) active_route_pairs"
     $activeFaresExit = $LASTEXITCODE
     $missingRoutes = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))"
     $missingRoutesExit = $LASTEXITCODE
     $missingPairs = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=a.route_id AND f.from_stop_id=a.stop_id AND f.to_stop_id=b.stop_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))"
     $missingPairsExit = $LASTEXITCODE
-    if ($routeCountExit -ne 0 -or $routeStopCountExit -ne 0 -or $expectedPairsExit -ne 0 -or $activeFaresExit -ne 0 -or $missingRoutesExit -ne 0 -or $missingPairsExit -ne 0 -or [int]$routeCount -ne 99 -or [int]$routeStopCount -ne 1586 -or [int]$activeFares -ne [int]$expectedPairs -or [int]$missingRoutes -ne 0 -or [int]$missingPairs -ne 0) {
-        throw "Fare coverage failed. Routes=$routeCount (expected 99 unique routes); route-stop links=$routeStopCount (expected 1586); active fares=$activeFares; expected downstream pairs=$expectedPairs; routes without fares=$missingRoutes; stop pairs without fares=$missingPairs."
+    $invalidFares = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM FARE WHERE effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE()) AND (approved_fare IS NULL OR approved_fare<=0 OR distance_km IS NULL OR distance_km<=0)"
+    $invalidFaresExit = $LASTEXITCODE
+    if ($routeCountExit -ne 0 -or $routeStopCountExit -ne 0 -or $expectedPairsExit -ne 0 -or $activeFaresExit -ne 0 -or $missingRoutesExit -ne 0 -or $missingPairsExit -ne 0 -or $invalidFaresExit -ne 0 -or [int]$invalidFares -ne 0 -or [int]$routeCount -lt 99 -or [int]$routeStopCount -lt 1586 -or [int]$activeFares -ne [int]$expectedPairs -or [int]$missingRoutes -ne 0 -or [int]$missingPairs -ne 0) {
+        throw "Fare coverage failed. Routes=$routeCount (minimum 99 mapped routes); route-stop links=$routeStopCount (minimum 1586); active fares=$activeFares; expected downstream pairs=$expectedPairs; routes without fares=$missingRoutes; stop pairs without fares=$missingPairs; invalid fares=$invalidFares."
     }
     Write-Host "Verified: $routeCount routes, $routeStopCount route-stop links, and $activeFares active fares; every downstream stop pair is covered."
 

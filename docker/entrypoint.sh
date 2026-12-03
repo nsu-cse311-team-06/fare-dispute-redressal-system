@@ -67,16 +67,19 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   data_migration_ran=0
   mysql_admin "$DB_NAME" < /var/www/html/docker/nullable-identifiers.sql
   echo "Unpublished operator licence and vehicle registration placeholders cleared."
+  mysql_admin "$DB_NAME" < /var/www/html/docker/cleanup-duplicate-curated-routes.sql
+  echo "Duplicate unpriced curated routes removed; legacy routes with fare history preserved."
 
   # Avoid re-importing the full course dataset on every restart. Reconcile it only
   # when the fixed route catalogue or the required course records are incomplete.
-  catalogue_ready=$(mysql_admin "$DB_NAME" -Nse "SELECT IF((SELECT COUNT(*) FROM ROUTE)>=99 AND (SELECT COUNT(*) FROM STOP)>=358 AND (SELECT COUNT(*) FROM ROUTE_STOP)>=1586 AND (SELECT COUNT(*) FROM BUS_OPERATOR)>0 AND (SELECT COUNT(*) FROM BUS)>0 AND (SELECT COUNT(*) FROM \`USER\`)>0 AND (SELECT COUNT(*) FROM COMPLAINT)>0 AND (SELECT COUNT(*) FROM COMPLAINT_PHOTO)>0 AND (SELECT COUNT(*) FROM COMPLAINT_REVIEW)>0 AND NOT EXISTS (SELECT 1 FROM ROUTE WHERE route_name='Bonoshri to Mohammadpur Shia Mosque'),1,0)")
+  catalogue_ready=$(mysql_admin "$DB_NAME" -Nse "SELECT IF((SELECT COUNT(*) FROM ROUTE)>=99 AND (SELECT COUNT(*) FROM STOP)>=358 AND (SELECT COUNT(*) FROM ROUTE_STOP)>=1586 AND (SELECT COUNT(*) FROM BUS_OPERATOR)>0 AND (SELECT COUNT(*) FROM BUS)>0 AND (SELECT COUNT(*) FROM \`USER\`)>0 AND (SELECT COUNT(*) FROM COMPLAINT)>0 AND (SELECT COUNT(*) FROM COMPLAINT_PHOTO)>0 AND (SELECT COUNT(*) FROM COMPLAINT_REVIEW)>0,1,0)")
   if [ "$catalogue_ready" != "1" ]; then
     data_migration_ran=1
     echo "Reconciling the route catalogue and course records."
-    mysql_admin "$DB_NAME" < /var/www/html/docker/real-dhaka-routes.sql
-    mysql_admin "$DB_NAME" < /var/www/html/docker/curated-dhaka-routes.sql
     mysql_admin "$DB_NAME" < /var/www/html/docker/course-population.sql
+    mysql_admin "$DB_NAME" < /var/www/html/docker/cleanup-duplicate-curated-routes.sql
+    mysql_admin "$DB_NAME" < /var/www/html/docker/complete-route-catalogue.sql
+    mysql_admin "$DB_NAME" < /var/www/html/docker/cleanup-duplicate-curated-routes.sql
     echo "Route catalogue and ten-table course data reconciled."
   else
     echo "Complete route catalogue and course data already present; skipping full data import."
@@ -92,24 +95,27 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   route_count=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE")
   route_stop_count=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE_STOP")
   expected_pairs=$(mysql_admin "$DB_NAME" -Nse "SELECT COALESCE(SUM(pair_count),0) FROM (SELECT COUNT(*)*(COUNT(*)-1)/2 AS pair_count FROM ROUTE_STOP GROUP BY route_id) route_pairs")
-  active_fares=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM FARE WHERE effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())")
+  active_fares=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM (SELECT DISTINCT route_id,from_stop_id,to_stop_id FROM FARE WHERE effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())) active_route_pairs")
   missing_routes=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
   missing_pairs=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=a.route_id AND f.from_stop_id=a.stop_id AND f.to_stop_id=b.stop_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
-  if [ "$active_fares" != "$expected_pairs" ] || [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ]; then
+  invalid_fares=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM FARE WHERE effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE()) AND (approved_fare IS NULL OR approved_fare<=0 OR distance_km IS NULL OR distance_km<=0)")
+  if [ "$active_fares" != "$expected_pairs" ] || [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ] || [ "$invalid_fares" != "0" ]; then
     data_migration_ran=1
     echo "Rebuilding the route-distance fare schedule."
     mysql_admin "$DB_NAME" < /var/www/html/docker/map-calculated-fares.sql
-    active_fares=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM FARE WHERE effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())")
+    mysql_admin "$DB_NAME" < /var/www/html/docker/fill-remaining-route-fares.sql
+    active_fares=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM (SELECT DISTINCT route_id,from_stop_id,to_stop_id FROM FARE WHERE effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())) active_route_pairs")
     missing_routes=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
     missing_pairs=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=a.route_id AND f.from_stop_id=a.stop_id AND f.to_stop_id=b.stop_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
+    invalid_fares=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM FARE WHERE effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE()) AND (approved_fare IS NULL OR approved_fare<=0 OR distance_km IS NULL OR distance_km<=0)")
   else
     echo "Complete route-distance fare schedule already present; skipping fare rebuild."
   fi
-  if [ "$route_count" -lt "99" ] || [ "$route_stop_count" -lt "1586" ] || [ "$active_fares" != "$expected_pairs" ] || [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ]; then
-    echo "ERROR: fare coverage failed (routes=$route_count (minimum 99), route_stops=$route_stop_count (minimum 1586), active_fares=$active_fares, expected_pairs=$expected_pairs, missing_routes=$missing_routes, missing_pairs=$missing_pairs)."
+  if [ "$route_count" -lt "99" ] || [ "$route_stop_count" -lt "1586" ] || [ "$active_fares" != "$expected_pairs" ] || [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ] || [ "$invalid_fares" != "0" ]; then
+    echo "ERROR: fare coverage failed (routes=$route_count (minimum 99), route_stops=$route_stop_count (minimum 1586), active_fares=$active_fares, expected_pairs=$expected_pairs, missing_routes=$missing_routes, missing_pairs=$missing_pairs, invalid_fares=$invalid_fares)."
     exit 1
   fi
-  echo "Verified: $route_count routes, $route_stop_count route-stop links, and $active_fares active fares; every downstream stop pair is covered."
+  echo "Verified: $route_count routes, $route_stop_count route-stop links, $active_fares covered downstream pairs, and $invalid_fares invalid fare rows."
   if [ "$data_migration_ran" = "1" ]; then
     mysql_admin "$DB_NAME" < /var/www/html/scripts/test-crud-all-tables.sql
     echo "Transactional CRUD integration tests passed for all ten tables."

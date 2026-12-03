@@ -61,12 +61,6 @@ try {
     $identifierCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $identifierMigration + '"'
     & $env:ComSpec /d /s /c $identifierCommand
     if ($LASTEXITCODE -ne 0) { throw 'Nullable identifier migration failed.' }
-    $curatedNameRepair = Join-Path $repoRoot 'docker\repair-curated-route-names.sql'
-    if (-not (Test-Path -LiteralPath $curatedNameRepair)) { throw "Curated route-name repair not found: $curatedNameRepair" }
-    $curatedNameRepairCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $curatedNameRepair + '"'
-    & $env:ComSpec /d /s /c $curatedNameRepairCommand
-    if ($LASTEXITCODE -ne 0) { throw 'Curated route-name repair failed.' }
-
     $fareRepairPath = Join-Path $repoRoot 'docker\repair-current-fares.sql'
     if (-not (Test-Path -LiteralPath $fareRepairPath)) { throw "Current fare repair migration not found: $fareRepairPath" }
     $fareRepairCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $fareRepairPath + '"'
@@ -95,7 +89,7 @@ try {
 
     $curatedRoutePath = Join-Path $repoRoot 'docker\curated-dhaka-routes.sql'
     if (-not (Test-Path -LiteralPath $curatedRoutePath)) { throw "Curated route SQL not found: $curatedRoutePath" }
-    Write-Host 'Importing the 50 curated route variants with readable service labels...'
+    Write-Host 'Importing the 50 curated route variants with original source-language labels...'
     $curatedRouteCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $curatedRoutePath + '"'
     & $env:ComSpec /d /s /c $curatedRouteCommand
     if ($LASTEXITCODE -ne 0) { throw 'Curated route population failed.' }

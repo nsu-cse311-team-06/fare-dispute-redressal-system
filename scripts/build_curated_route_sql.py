@@ -45,7 +45,7 @@ lines = [
     "INSERT INTO tmp_curated_routes (route_name,service_key,origin,destination,source_url) VALUES",
     ",\n".join("("+",".join(map(q,row))+ ")" for row in routes) + ";",
     "-- Rename the earlier mojibake labels in place; preserve their route IDs, stops, fares and complaint references.",
-    "UPDATE ROUTE r JOIN tmp_curated_routes t ON r.origin=t.origin AND r.destination=t.destination AND LEFT(r.route_name,CHAR_LENGTH(t.service_key))=t.service_key SET r.route_name=t.route_name WHERE LOCATE('?',r.route_name)>0;",
+    "UPDATE ROUTE r JOIN tmp_curated_routes t ON r.origin=t.origin AND r.destination=t.destination AND LEFT(r.route_name,CHAR_LENGTH(t.service_key))=t.service_key SET r.route_name=t.route_name WHERE (LOCATE(BINARY '?',BINARY r.route_name)>0 OR LOCATE(BINARY CHAR(26),BINARY r.route_name)>0 OR LOCATE(BINARY CONVERT(0xEFBFBD USING utf8mb4),BINARY r.route_name)>0);",
     "CREATE TEMPORARY TABLE tmp_curated_route_stops (route_name VARCHAR(100) NOT NULL, stop_order INT NOT NULL, stop_name VARCHAR(100) NOT NULL, PRIMARY KEY(route_name,stop_order)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
     "INSERT INTO tmp_curated_route_stops (route_name,stop_order,stop_name) VALUES",
     ",\n".join("("+q(name)+","+str(order)+","+q(stop)+")" for name,order,stop in links) + ";",

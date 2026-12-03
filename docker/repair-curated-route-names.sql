@@ -53,5 +53,5 @@ INSERT INTO tmp_curated_label_repair VALUES
 ('Champion','Vashantek','Gabtoli','Champion (curated) - Vashantek to Gabtoli'),
 ('City Link','Chittagong Road','Ghatar Char','City Link (curated) - Chittagong Road to Ghatar Char'),
 ('D Link','Fulbaria','Dhamra','D Link (curated) - Fulbaria to Dhamra');
-UPDATE ROUTE r JOIN tmp_curated_label_repair t ON r.origin=t.origin AND r.destination=t.destination AND LEFT(r.route_name,CHAR_LENGTH(t.service_key))=t.service_key SET r.route_name=t.new_route_name WHERE LOCATE('?',r.route_name)>0;
+UPDATE ROUTE r JOIN tmp_curated_label_repair t ON r.origin=t.origin AND r.destination=t.destination AND LEFT(r.route_name,CHAR_LENGTH(t.service_key))=t.service_key SET r.route_name=t.new_route_name WHERE (LOCATE(BINARY '?',BINARY r.route_name)>0 OR LOCATE(BINARY CHAR(26),BINARY r.route_name)>0 OR LOCATE(BINARY CONVERT(0xEFBFBD USING utf8mb4),BINARY r.route_name)>0);
 DROP TEMPORARY TABLE tmp_curated_label_repair;

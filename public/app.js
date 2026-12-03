@@ -98,6 +98,14 @@ function money(value) {
   return `৳${Number(value || 0).toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function routeLabel(route, includeReference = true) {
+  const origin = String(route.origin || "").trim();
+  const destination = String(route.destination || "").trim();
+  const corridor = origin && destination ? `${origin} → ${destination}` : String(route.route_name || "Unnamed route");
+  const reference = String(route.route_name || "").match(/^\s*(A-\d{2,4})\s+No\./i)?.[1];
+  return includeReference && reference ? `${corridor} · Listing ref ${reference}` : corridor;
+}
+
 function localDate() {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -225,8 +233,9 @@ function homePage() {
   const visibleRoutes = liveLoaded ? state.routes.slice(0, 12) : fallbackRoutes;
   const routeRows = visibleRoutes.map((route) => {
     const sequence = route.sequence || (routeStopMap.get(Number(route.route_id)) || []).join(" → ");
-    return '<tr><td><strong>' + escapeHtml(route.route_name) + '</strong></td>' +
-      '<td>' + escapeHtml(route.origin) + ' → ' + escapeHtml(route.destination) + '</td>' +
+    const reference = String(route.route_name || "").match(/^\s*(A-\d{2,4})\s+No\./i)?.[1];
+    return '<tr><td><strong>' + escapeHtml(routeLabel(route, false)) + '</strong></td>' +
+      '<td>' + escapeHtml(reference ? reference : "Not listed") + '</td>' +
       '<td>' + escapeHtml(sequence || "Stop sequence not returned by API") + '</td></tr>';
   }).join("");
   const fareMessage = state.fares.length
@@ -257,8 +266,8 @@ function homePage() {
     '</section>',
     '<section class="panel" style="margin-top:18px">',
       '<div class="section-heading"><div><p class="eyebrow eyebrow-dark">Dhaka route catalogue</p><h2>Routes and their stop sequences</h2></div><span class="form-hint">' + (liveLoaded ? "Live database" : "Source snapshot") + '</span></div>',
-      '<p class="muted">Showing ' + Math.min(visibleRoutes.length, 12) + ' of ' + routeCount + ' route listings. The admin Route stops table contains the full ordered sequence for every route.</p>',
-      '<div class="table-wrap"><table><thead><tr><th>Bus service / route listing</th><th>Corridor</th><th>Ordered stops</th></tr></thead><tbody>',
+      '<p class="muted">Showing ' + Math.min(visibleRoutes.length, 12) + ' of ' + routeCount + ' route listings. Passenger-facing names lead with the journey endpoints; source listing references are secondary. The admin Route stops table contains the full ordered sequence for every route.</p>',
+      '<div class="table-wrap"><table><thead><tr><th>Journey</th><th>Listing reference</th><th>Ordered stops</th></tr></thead><tbody>',
         routeRows,
       '</tbody></table></div>',
       '<p class="form-hint">Sources: public Dhaka bus-service listings and BRTA fare-chart route data. Community listings are not route permits or proof of current operation. Operator directory references and internal fleet IDs are shown where official licence and registration numbers are not published. Segment fares are calculated from chart distances and the published city-bus rate, not copied as individually printed stop-pair fares.</p>',
@@ -273,9 +282,10 @@ function pageHead(kicker, title, description) {
 }
 
 function selectOptions(items, valueKey, textKey, placeholder) {
-  return `<option value="">${escapeHtml(placeholder)}</option>${items.map((item) =>
-    `<option value="${escapeHtml(item[valueKey])}">${escapeHtml(item[textKey])}</option>`
-  ).join("")}`;
+  return `<option value="">${escapeHtml(placeholder)}</option>${items.map((item) => {
+    const label = textKey === "route_name" ? routeLabel(item) : item[textKey];
+    return `<option value="${escapeHtml(item[valueKey])}">${escapeHtml(label)}</option>`;
+  }).join("")}`;
 }
 
 function fareLookupPage() {

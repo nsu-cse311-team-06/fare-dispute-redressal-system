@@ -106,14 +106,22 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw 'Route-distance fare population failed. Inspect the database before retrying.'
     }
+    $routeCount = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM ROUTE"
+    $routeCountExit = $LASTEXITCODE
+    $routeStopCount = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM ROUTE_STOP"
+    $routeStopCountExit = $LASTEXITCODE
+    $expectedPairs = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COALESCE(SUM(pair_count),0) FROM (SELECT COUNT(*)*(COUNT(*)-1)/2 AS pair_count FROM ROUTE_STOP GROUP BY route_id) route_pairs"
+    $expectedPairsExit = $LASTEXITCODE
+    $activeFares = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM FARE WHERE BINARY fare_basis=BINARY 'Route distance Tk 2.70/km' AND effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())"
+    $activeFaresExit = $LASTEXITCODE
     $missingRoutes = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))"
     $missingRoutesExit = $LASTEXITCODE
     $missingPairs = & $mysql @connectionArgs $DatabaseName -Nse "SELECT COUNT(*) FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=a.route_id AND f.from_stop_id=a.stop_id AND f.to_stop_id=b.stop_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))"
     $missingPairsExit = $LASTEXITCODE
-    if ($missingRoutesExit -ne 0 -or $missingPairsExit -ne 0 -or [int]$missingRoutes -ne 0 -or [int]$missingPairs -ne 0) {
-        throw "Fare coverage failed. Routes without a fare: $missingRoutes; downstream stop pairs without a fare: $missingPairs."
+    if ($routeCountExit -ne 0 -or $routeStopCountExit -ne 0 -or $expectedPairsExit -ne 0 -or $activeFaresExit -ne 0 -or $missingRoutesExit -ne 0 -or $missingPairsExit -ne 0 -or [int]$routeCount -ne 99 -or [int]$routeStopCount -ne 1586 -or [int]$activeFares -ne [int]$expectedPairs -or [int]$missingRoutes -ne 0 -or [int]$missingPairs -ne 0) {
+        throw "Fare coverage failed. Routes=$routeCount (expected 99 unique routes); route-stop links=$routeStopCount (expected 1586); active fares=$activeFares; expected downstream pairs=$expectedPairs; routes without fares=$missingRoutes; stop pairs without fares=$missingPairs."
     }
-    Write-Host 'Verified: every route and every downstream stop pair has an active fare.'
+    Write-Host "Verified: $routeCount routes, $routeStopCount route-stop links, and $activeFares active fares; every downstream stop pair is covered."
 
     $evidenceSource = Join-Path $repoRoot 'assets\\course-evidence'
     $uploadPath = Join-Path $repoRoot 'storage\\uploads'

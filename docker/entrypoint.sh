@@ -84,13 +84,17 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   echo "Complete ten-table course data population verified by migration output."
   mysql_admin "$DB_NAME" < /var/www/html/docker/map-calculated-fares.sql
   echo "Route-distance fare coverage applied for every route and downstream stop pair."
+  route_count=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE")
+  route_stop_count=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE_STOP")
+  expected_pairs=$(mysql_admin "$DB_NAME" -Nse "SELECT COALESCE(SUM(pair_count),0) FROM (SELECT COUNT(*)*(COUNT(*)-1)/2 AS pair_count FROM ROUTE_STOP GROUP BY route_id) route_pairs")
+  active_fares=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM FARE WHERE BINARY fare_basis=BINARY 'Route distance Tk 2.70/km' AND effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE())")
   missing_routes=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
   missing_pairs=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=a.route_id AND f.from_stop_id=a.stop_id AND f.to_stop_id=b.stop_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
-  if [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ]; then
-    echo "ERROR: route fare coverage failed (routes=$missing_routes, stop_pairs=$missing_pairs)."
+  if [ "$route_count" != "99" ] || [ "$route_stop_count" != "1586" ] || [ "$active_fares" != "$expected_pairs" ] || [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ]; then
+    echo "ERROR: fare coverage failed (routes=$route_count/99, route_stops=$route_stop_count/1586, active_fares=$active_fares, expected_pairs=$expected_pairs, missing_routes=$missing_routes, missing_pairs=$missing_pairs)."
     exit 1
   fi
-  echo "Verified: every route and every downstream stop pair has an active fare."
+  echo "Verified: $route_count routes, $route_stop_count route-stop links, and $active_fares active fares; every downstream stop pair is covered."
   mysql_admin "$DB_NAME" < /var/www/html/scripts/test-crud-all-tables.sql
   echo "Transactional CRUD integration tests passed for all ten tables."
 fi

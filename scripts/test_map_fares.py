@@ -30,12 +30,12 @@ class FareCalculationTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         live = json.loads((root / "scripts" / "live-route-input.json").read_text(encoding="utf-8-sig"))
         schedule = json.loads((root / "scripts" / "map-route-legs.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(live["routes"]), 100)
-        self.assertEqual(len(schedule["routes"]), 100)
+        self.assertEqual(len(live["routes"]), 99)
+        self.assertEqual(len(schedule["routes"]), 99)
         route_stops = {}
         for item in live["route_stops"]:
             route_stops.setdefault(int(item["route_id"]), []).append(item)
-        self.assertEqual(len(live["route_stops"]), 1592)
+        self.assertEqual(len(live["route_stops"]), 1586)
         pair_count = 0
         for route in schedule["routes"]:
             stops = route["stops"]
@@ -45,10 +45,12 @@ class FareCalculationTests(unittest.TestCase):
             self.assertEqual(len(legs), len(stops) - 1, route["route_name"])
             self.assertTrue(all(Decimal(leg["distance_km"]) > 0 for leg in legs), route["route_name"])
             pair_count += len(stops) * (len(stops) - 1) // 2
-        self.assertEqual(pair_count, 14916)
+        self.assertEqual(pair_count, 14901)
         sql_lines = (root / "docker" / "map-calculated-fares.sql").read_text(encoding="utf-8").splitlines()
         sql_pairs = sum(line.startswith("('") for line in sql_lines)
-        self.assertEqual(sql_pairs, 14916)
+        self.assertEqual(sql_pairs, 14901)
+        insert_statements = sum(line.startswith("INSERT INTO tmp_map_route_fares") for line in sql_lines)
+        self.assertEqual(insert_statements, 30)
 
     def test_invalid_or_missing_map_distances_are_rejected(self):
         self.assertEqual(calculate_fare(Decimal('0')), Decimal('10.00'))

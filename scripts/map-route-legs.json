@@ -1,6 +1,6 @@
 {
   "source": "Published Dhaka route-distance data and completed route stop sequences",
-  "retrieved_at": "2026-12-03T15:31:15Z",
+  "retrieved_at": "2026-12-03T15:38:15Z",
   "rate_per_km": "2.70",
   "minimum_fare": "10.00",
   "routes": [
@@ -14014,104 +14014,6 @@
         {
           "route_id": 6724,
           "route_name": "Bonoshri to Mohammadpur (Asad Avenue) Shia Mosque",
-          "from_stop_id": 1456,
-          "from_stop": "Shyamoli Ring Road",
-          "to_stop_id": 1416,
-          "to_stop": "Mohammadpur Shia Mosque",
-          "from_order": 5,
-          "to_order": 6,
-          "distance_km": "1.50"
-        }
-      ]
-    },
-    {
-      "route_id": 657,
-      "route_name": "Bonoshri to Mohammadpur Shia Mosque",
-      "origin": "Bonoshri",
-      "destination": "Mohammadpur Shia Mosque",
-      "distance_source": "Published route-distance page",
-      "distance_source_url": "https://smartroutebd.com/en/buses/bonoshri-to-mohammadpur-shia-mosque",
-      "route_distance_km": "18.2",
-      "stops": [
-        {
-          "stop_id": 1335,
-          "stop_name": "Bonoshri",
-          "stop_order": 1
-        },
-        {
-          "stop_id": 1445,
-          "stop_name": "Rampura",
-          "stop_order": 2
-        },
-        {
-          "stop_id": 1109,
-          "stop_name": "Mohakhali",
-          "stop_order": 3
-        },
-        {
-          "stop_id": 1105,
-          "stop_name": "Agargaon",
-          "stop_order": 4
-        },
-        {
-          "stop_id": 1456,
-          "stop_name": "Shyamoli Ring Road",
-          "stop_order": 5
-        },
-        {
-          "stop_id": 1416,
-          "stop_name": "Mohammadpur Shia Mosque",
-          "stop_order": 6
-        }
-      ],
-      "legs": [
-        {
-          "route_id": 657,
-          "route_name": "Bonoshri to Mohammadpur Shia Mosque",
-          "from_stop_id": 1335,
-          "from_stop": "Bonoshri",
-          "to_stop_id": 1445,
-          "to_stop": "Rampura",
-          "from_order": 1,
-          "to_order": 2,
-          "distance_km": "2.50"
-        },
-        {
-          "route_id": 657,
-          "route_name": "Bonoshri to Mohammadpur Shia Mosque",
-          "from_stop_id": 1445,
-          "from_stop": "Rampura",
-          "to_stop_id": 1109,
-          "to_stop": "Mohakhali",
-          "from_order": 2,
-          "to_order": 3,
-          "distance_km": "7.70"
-        },
-        {
-          "route_id": 657,
-          "route_name": "Bonoshri to Mohammadpur Shia Mosque",
-          "from_stop_id": 1109,
-          "from_stop": "Mohakhali",
-          "to_stop_id": 1105,
-          "to_stop": "Agargaon",
-          "from_order": 3,
-          "to_order": 4,
-          "distance_km": "3.90"
-        },
-        {
-          "route_id": 657,
-          "route_name": "Bonoshri to Mohammadpur Shia Mosque",
-          "from_stop_id": 1105,
-          "from_stop": "Agargaon",
-          "to_stop_id": 1456,
-          "to_stop": "Shyamoli Ring Road",
-          "from_order": 4,
-          "to_order": 5,
-          "distance_km": "2.60"
-        },
-        {
-          "route_id": 657,
-          "route_name": "Bonoshri to Mohammadpur Shia Mosque",
           "from_stop_id": 1456,
           "from_stop": "Shyamoli Ring Road",
           "to_stop_id": 1416,

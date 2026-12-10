@@ -252,7 +252,7 @@ function homePage() {
       '<div class="table-wrap"><table><thead><tr><th>Journey</th><th>Ordered stops</th></tr></thead><tbody>',
         routeRows,
       '</tbody></table></div>',
-      '<p class="form-hint">Fare basis: route distance at Tk 2.70/km, with a Tk 10 minimum. Route-specific operator tariffs may differ. Route and stop listings are not proof of current operation.</p>',
+      '<p class="form-hint">The saved fare schedule was prepared using Tk 2.70/km with a Tk 10 minimum; this app displays the approved amount stored in MySQL. Route-specific tariffs may differ, and a route listing is not proof of current operation.</p>',
       '<p class="form-hint">' + escapeHtml(fareMessage) + '</p>',
     '</section>',
     '<section class="callout"><div><h3>Report a fare dispute</h3><p>Passenger complaints and evidence must be submitted by the people involved.</p></div><button class="button button-dark" data-page="file">File a dispute</button></section>',
@@ -307,7 +307,7 @@ function fareLookupPage() {
       </section>
       <section class="panel lookup-result" id="lookupResult" aria-live="polite">
         <p class="eyebrow eyebrow-dark">Your fare</p><h2>Ready when you are</h2>
-        <p class="muted">Choose your route and both stops to calculate the journey price from route distance.</p>
+        <p class="muted">Choose a route and stop pair to look up the active approved fare stored in MySQL.</p>
       </section>
     </div>
     <section class="panel" style="margin-top:18px">
@@ -413,7 +413,7 @@ function fileComplaintPage() {
         <label class="field">Destination stop
           <select id="complaintTo" name="to_stop_id" required>${selectOptions(destinations, "id", "name", "Choose boarding stop first")}</select>
         </label>
-        <p id="complaintFarePreview" class="form-hint span-2">Fare is calculated from route distance when you submit the journey details.</p>
+        <p id="complaintFarePreview" class="form-hint span-2">Your submitted journey must match an active fare record in MySQL. The approved amount is stored in FARE.approved_fare.</p>
         <label class="field">Bus operator
           <select name="bus_id" required><option value="">Choose an operator</option>${busOptions}</select>
         </label>

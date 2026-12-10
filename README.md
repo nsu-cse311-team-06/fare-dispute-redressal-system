@@ -28,6 +28,12 @@ The project now includes **Fareline**, a responsive PHP/MySQL application built 
 - Complaint forms, tracking numbers, status updates, analytics, and fare rules use the MySQL database and existing database triggers/views. They are database-backed records.
 - GitHub Pages hosts a static visual preview only; it cannot run PHP or connect directly to MySQL. The full CRUD application is deployed separately on Railway using PHP/Apache and MySQL 8. Use **Open live Fareline** on Pages for database-backed access, then use the same **Sign in** form for passenger and administrator accounts.
 
+### Live CREATE / READ / UPDATE / DELETE verification (11 December 2026)
+
+The production Fareline Admin API completed a controlled `BUS_OPERATOR` CRUD run using a fresh authenticated Admin session and CSRF token. The temporary test operator was created (HTTP `POST`, returned ID `416`), read back through the list endpoint, changed from `Active` to `Suspended` (`PUT`), read again with the changed status, deleted (`DELETE`), and then confirmed absent on a final `GET`. The test record was removed. A production SQL verification immediately afterward still matched the baseline counts, including **50 BUS_OPERATOR rows**; the final database verifier passed.
+
+This confirms live PHP/PDO/MySQL CRUD integration for the operator resource through the same API endpoints called by `public/app.js`. It is not a claim that a human-operated browser click-through was recorded. The viva walkthrough below still instructs the presenter to demonstrate the visible Admin Desk form and actions. The separate `scripts/test-crud-all-tables.sql` file is a rollback-based ten-table test and is **not** the evidence for this live operator run.
+
 ### Administrator and concurrent user access
 
 - On the live Railway app, select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. On Pages, use **Open live Fareline** to reach the Railway app because static Pages cannot authenticate users. Public passenger registration cannot create administrator accounts.
@@ -100,10 +106,11 @@ The submitted ERD PDF remains unchanged. The import uses the same ten-table rela
 
 Open the proposal and both the originally submitted ERD and the implementation-level schema reconciliation:
 
-- ?? **[Project Proposal](docs/Project-Proposal.md)**
-- ?? **[Viva Demonstration Guide](docs/VIVA-DEMO-GUIDE.md)**
-- ?? **[Submitted ERD & Schema Design (PDF)](docs/CSE311L_Team06_ERD_Schema_Design.pdf)**
-- ?? **[ERD and implementation-schema reconciliation](docs/ERD-IMPLEMENTATION-RECONCILIATION.md)**
+- **[Project Proposal](docs/Project-Proposal.md)**
+- **[Viva Demonstration Guide (Markdown)](docs/VIVA-DEMO-GUIDE.md)**
+- **[Full Team Viva Guide (Word)](docs/Fareline_CSE311L_Team06_Viva_Guide_Updated.docx)**
+- **[Submitted ERD & Schema Design (PDF)](docs/CSE311L_Team06_ERD_Schema_Design.pdf)**
+- **[ERD and implementation-schema reconciliation](docs/ERD-IMPLEMENTATION-RECONCILIATION.md)**
 - 🩺 **[Railway runtime and storage validation](docs/RAILWAY-RUNTIME-VALIDATION.md)**
 
 The submitted PDF records the original ERD. The implementation reconciliation note records the three nullability corrections applied by the canonical SQL and production database, including the required USER.phone constraint.

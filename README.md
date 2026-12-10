@@ -32,7 +32,7 @@ The project now includes **Fareline**, a responsive PHP/MySQL application built 
 
 - On the live Railway app, select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. On Pages, use **Open live Fareline** to reach the Railway app because static Pages cannot authenticate users. Public passenger registration cannot create administrator accounts.
 - There is no shared/default administrator password. To create or reset an administrator on Railway, connect to the Fareline service with `railway ssh --project <project-id> --environment production --service <service-id>`, then run `php scripts/create-admin.php` from `/var/www/html`. The script prompts for the account name, email, required phone number, and password; do not put the password in Git or a command. Passenger sign-up also requires a phone number, enforced by both the form and API, and the user phone column is NOT NULL.
-- Separate users have independent login sessions and can use the app concurrently. A clean import contains 18 user accounts, 53 operator records, 54 bus records, 151 routes, 359 stops, 2,676 ordered route-stop links, 27,250 fare records (27,152 active downstream pairs), 24 complaint cases, 13 evidence records, and 18 review records. Route and stop names come from public Dhaka transport listings and fare-chart data. The public sources do not publish operator licence numbers or individual vehicle registration numbers, so those two fields remain NULL rather than being fabricated. Passenger accounts and complaint narratives are course scenarios, not actual individuals or real complaints.
+- Separate users have independent login sessions and can use the app concurrently. The live Railway production database was verified on 11 December 2026 using exact SQL COUNT(*) queries: 21 accounts (1 Admin and 20 Passengers), 50 operators, 50 buses, 150 routes, 358 stops, 2,672 route-stop links, and 27,247 fares. COMPLAINT, COMPLAINT_PHOTO, and COMPLAINT_REVIEW are intentionally empty after the production data reset. This live seed is distinct from the complete sample dataset produced by a fresh import of the canonical SQL file. Passenger emails ending in @gmail.com are demonstration login identifiers, not verified inboxes; sample phone numbers are not verified contact details.
 
 ### Run locally
 
@@ -98,13 +98,15 @@ The submitted ERD PDF remains unchanged. The import uses the same ten-table rela
 
 ## 📄 Project Documentation
 
-The following document contains the project's official approved Entity Relationship Diagram (ERD) and relational schema design:
+Open the proposal and both the originally submitted ERD and the implementation-level schema reconciliation:
 
-- 📑 **[ERD & Schema Design (PDF)](docs/CSE311L_Team06_ERD_Schema_Design.pdf)**
-- 🩺 **[Railway runtime and storage validation](docs/RAILWAY-RUNTIME-VALIDATION.md)**
+- ?? **[Project Proposal](docs/Project-Proposal.md)**
+- ?? **[Viva Demonstration Guide](docs/VIVA-DEMO-GUIDE.md)**
+- ?? **[Submitted ERD & Schema Design (PDF)](docs/CSE311L_Team06_ERD_Schema_Design.pdf)**
+- ?? **[ERD and implementation-schema reconciliation](docs/ERD-IMPLEMENTATION-RECONCILIATION.md)**
 - 🩺 **[Railway runtime and storage validation](docs/RAILWAY-RUNTIME-VALIDATION.md)**
 
-It presents the comprehensive database design, including entities, attributes, relationships, cardinalities, primary keys, foreign keys, and the normalized logical relational schema.
+The submitted PDF records the original ERD. The implementation reconciliation note records the three nullability corrections applied by the canonical SQL and production database, including the required USER.phone constraint.
 
 ---
 
@@ -242,7 +244,7 @@ COMPLAINT        1 ──── N COMPLAINT_REVIEW
 
 | Table | Primary Key | Foreign Keys & Relationships | Key Constraints & Rules | Purpose |
 |---|---|---|---|---|
-| `USER` | `user_id` | *None* | `email` (UNIQUE), `role` (`Passenger`, `Admin`) | Stores passengers and administrators. |
+| `USER` | `user_id` | *None* | `email` (UNIQUE), `phone VARCHAR(15) NOT NULL`, `role` (`Passenger`, `Admin`) | Stores passengers and administrators. |
 | `BUS_OPERATOR` | `operator_id` | *None* | `license_no` (UNIQUE, nullable until verified), `status` (`Active`, `Suspended`) | Stores transport operators; verified licence numbers can be added when published. |
 | `BUS` | `bus_id` | `operator_id` $\rightarrow$ `BUS_OPERATOR` | `bus_number` (UNIQUE, nullable until verified), `ON DELETE RESTRICT` | Stores bus records and their operators; verified registration numbers can be added when published. |
 | `ROUTE` | `route_id` | *None* | `route_name` (UNIQUE) | Stores route names, origins, and destinations. |
@@ -260,6 +262,7 @@ COMPLAINT        1 ──── N COMPLAINT_REVIEW
 The database enforces:
 
 - Unique email addresses, operator license numbers, bus numbers, route names, and complaint tracking numbers.
+- Every account must have a non-empty phone number; USER.phone is VARCHAR(15) NOT NULL, and passenger sign-up enforces it in the browser and PHP API.
 - `approved_fare >= 0`.
 - `amount_paid > 0`.
 - `stop_order > 0`.

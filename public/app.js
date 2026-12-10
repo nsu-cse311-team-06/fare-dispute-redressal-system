@@ -206,71 +206,49 @@ function setPage(page) {
 }
 
 function homePage() {
-  const snapshot = { routes: 151, stops: 359, links: 2676 };
-  const liveLoaded = state.routes.length > 0;
-  const routeCount = liveLoaded ? state.routes.length : snapshot.routes;
-  const stopCount = state.stops.length > 0 ? state.stops.length : snapshot.stops;
-  const routeStopCount = state.routeStops.length > 0 ? state.routeStops.length : snapshot.links;
+  const routeCount = state.routes.length;
+  const stopCount = state.stops.length;
+  const routeStopCount = state.routeStops.length;
   const routeStopMap = new Map();
   state.routeStops.forEach((item) => {
     if (!routeStopMap.has(Number(item.route_id))) routeStopMap.set(Number(item.route_id), []);
     routeStopMap.get(Number(item.route_id)).push(item.stop_name);
   });
-  const fallbackRoutes = [
-    {
-        "route_name": "Achim Paribahan: Gabtoli to Demra Staff Quarter",
-        "origin": "Gabtoli",
-        "destination": "Demra Staff Quarter",
-        "sequence": "Gabtoli -> Technical -> Ansar Camp -> Mirpur 1 -> Sony Cinema Hall -> Mirpur 2 -> Mirpur 10 -> Mirpur 11 -> Purobi -> Kalshi -> ECB Square -> MES -> Shewra -> Kuril Bishwa Road -> Jamuna Future Park -> Bashundhara -> Nadda -> Notun Bazar -> Bashtola -> Shahjadpur -> Uttar Badda -> Badda -> Madhya Badda -> Merul -> Rampura Bridge -> Banasree -> Demra Staff Quarter"
-    },
-    {
-        "route_name": "Active Paribahan: Shia Masjid to Abdullahpur",
-        "origin": "Shia Masjid",
-        "destination": "Abdullahpur",
-        "sequence": "Shia Masjid -> Adabor -> Shyamoli -> Technical -> Ansar Camp -> Mirpur 1 -> Sony Hall -> Mirpur 2 -> Mirpur 10 -> Mirpur 11 -> Purobi -> Kalshi -> ECB Square -> MES -> Shewrapara -> Kuril Bishwa Road -> Khilkhet -> Airport -> Jashimuddin -> Rajlakshmi -> Azampur -> House Building -> Abdullahpur"
-    },
-    {
-        "route_name": "Agradut: Savar to Notun Bazar",
-        "origin": "Savar",
-        "destination": "Notun Bazar",
-        "sequence": "Savar -> Hemayetpur -> Amin Bazar -> Gabtoli -> Technical -> Kallyanpur -> Shyamoli -> Shishu Mela -> Agargaon -> Zia Uddyan -> Bijoy Sarani -> Jahangir Gate -> Mohakhali -> Wireless -> Gulshan 1 -> Badda Link Road -> Bashtola -> Shahjadpur -> Uttar Badda -> Notun Bazar"
-    }
-];
-  const visibleRoutes = liveLoaded ? state.routes.slice(0, 12) : fallbackRoutes;
+  const visibleRoutes = state.routes.slice(0, 12);
   const routeRows = visibleRoutes.map((route) => {
-    const sequence = route.sequence || (routeStopMap.get(Number(route.route_id)) || []).join(" → ");
+    const sequence = (routeStopMap.get(Number(route.route_id)) || []).join(" ? ");
     return '<tr><td><strong>' + escapeHtml(routeLabel(route)) + '</strong></td>' +
       '<td>' + escapeHtml(sequence || "Stop sequence not returned by API") + '</td></tr>';
-  }).join("");
+  }).join("") || '<tr><td colspan="2">No route records were returned by the database.</td></tr>';
   const fareMessage = state.fares.length
     ? "Every listed route has a fare schedule. Select any two stops in travel order on the live app to calculate the journey fare."
-    : "Open the live Fareline app to calculate a fare between any two stops.";
+    : "No fare records were returned by the database. Check the live database connection.";
   return [
     '<section class="hero">',
       '<div class="hero-copy">',
-        '<p class="eyebrow">Dhaka · Public transport</p>',
+        '<p class="eyebrow">Dhaka ? Public transport</p>',
         '<h1>Know the route. Verify the fare.</h1>',
-        '<p>Browse source-listed Dhaka bus routes and stop sequences. Fare and vehicle details are shown only when supported by verifiable records.</p>',
-        '<button class="button" data-page="fares">View fare records <span aria-hidden="true">→</span></button>',
+        '<p>Browse database-listed Dhaka bus routes and stop sequences. Fare and vehicle details are shown only when supported by database records.</p>',
+        '<button class="button" data-page="fares">View fare records <span aria-hidden="true">?</span></button>',
       '</div>',
       '<div class="hero-art" aria-hidden="true">',
         '<div class="route-line"></div>',
         '<div class="route-dot dot-one"></div><div class="route-dot dot-two"></div><div class="route-dot dot-three"></div>',
         '<div class="ticket">',
-          '<div class="ticket-label">Source-listed route catalogue</div>',
+          '<div class="ticket-label">Live database catalogue</div>',
           '<div class="ticket-amount">' + routeCount + '</div>',
           '<div class="ticket-route"><span></span><strong>Dhaka routes</strong><span>' + stopCount + ' stops</span></div>',
         '</div>',
       '</div>',
     '</section>',
     '<section class="feature-grid">',
-      '<article class="feature-card"><span class="feature-icon">01</span><h3>' + routeCount + ' route listings</h3><p>Source-listed bus-service corridors in the route catalogue.</p></article>',
-      '<article class="feature-card"><span class="feature-icon">02</span><h3>' + stopCount + ' stop labels</h3><p>Distinct stop names preserved from the source listing.</p></article>',
-      '<article class="feature-card"><span class="feature-icon">03</span><h3>' + routeStopCount.toLocaleString("en-BD") + ' route-stop links</h3><p>Ordered stop membership across the listed routes.</p></article>',
+      '<article class="feature-card"><span class="feature-icon">01</span><h3>' + routeCount + ' route listings</h3><p>Route records returned by the database.</p></article>',
+      '<article class="feature-card"><span class="feature-icon">02</span><h3>' + stopCount + ' stop labels</h3><p>Distinct stop records returned by the database.</p></article>',
+      '<article class="feature-card"><span class="feature-icon">03</span><h3>' + routeStopCount.toLocaleString("en-BD") + ' route-stop links</h3><p>Ordered stop membership returned by the database.</p></article>',
     '</section>',
     '<section class="panel" style="margin-top:18px">',
-      '<div class="section-heading"><div><p class="eyebrow eyebrow-dark">Dhaka route catalogue</p><h2>Routes and their stop sequences</h2></div><span class="form-hint">' + (liveLoaded ? "Live database" : "Source snapshot") + '</span></div>',
-      '<p class="muted">Showing ' + Math.min(visibleRoutes.length, 12) + ' of ' + routeCount + ' route listings. Only the journey and ordered stops are shown. The admin Route stops table contains the full ordered sequence for every route.</p>',
+      '<div class="section-heading"><div><p class="eyebrow eyebrow-dark">Dhaka route catalogue</p><h2>Routes and their stop sequences</h2></div><span class="form-hint">' + (state.connection ? "Live database" : "Database unavailable") + '</span></div>',
+      '<p class="muted">Showing ' + Math.min(visibleRoutes.length, 12) + ' of ' + routeCount + ' route listings. Only records returned by the database are displayed. The admin Route stops table contains the full ordered sequence for every route.</p>',
       '<div class="table-wrap"><table><thead><tr><th>Journey</th><th>Ordered stops</th></tr></thead><tbody>',
         routeRows,
       '</tbody></table></div>',

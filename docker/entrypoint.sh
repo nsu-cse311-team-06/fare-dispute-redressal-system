@@ -83,18 +83,14 @@ if [ -n "${DB_HOST:-}" ] && [ -n "${DB_USER:-}" ] && [ -n "${DB_NAME:-}" ]; then
   missing_routes=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
   missing_pairs=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=a.route_id AND f.from_stop_id=a.stop_id AND f.to_stop_id=b.stop_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))")
   invalid_fares=$(mysql_admin "$DB_NAME" -Nse "SELECT COUNT(*) FROM FARE WHERE effective_from<=CURDATE() AND (effective_to IS NULL OR effective_to>=CURDATE()) AND (approved_fare IS NULL OR approved_fare<=0)")
-  empty_tables=$(mysql_admin "$DB_NAME" -Nse "SELECT (SELECT COUNT(*)=0 FROM \`USER\`) + (SELECT COUNT(*)=0 FROM BUS_OPERATOR) + (SELECT COUNT(*)=0 FROM BUS) + (SELECT COUNT(*)=0 FROM ROUTE) + (SELECT COUNT(*)=0 FROM STOP) + (SELECT COUNT(*)=0 FROM ROUTE_STOP) + (SELECT COUNT(*)=0 FROM FARE) + (SELECT COUNT(*)=0 FROM COMPLAINT) + (SELECT COUNT(*)=0 FROM COMPLAINT_PHOTO) + (SELECT COUNT(*)=0 FROM COMPLAINT_REVIEW)")
+  empty_core_tables=$(mysql_admin "$DB_NAME" -Nse "SELECT (SELECT COUNT(*)=0 FROM \`USER\`) + (SELECT COUNT(*)=0 FROM BUS_OPERATOR) + (SELECT COUNT(*)=0 FROM BUS) + (SELECT COUNT(*)=0 FROM ROUTE) + (SELECT COUNT(*)=0 FROM STOP) + (SELECT COUNT(*)=0 FROM ROUTE_STOP) + (SELECT COUNT(*)=0 FROM FARE)")
 
-  if [ "$route_count" = "0" ] || [ "$route_stop_count" = "0" ] || [ "$active_fares" != "$expected_pairs" ] || [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ] || [ "$invalid_fares" != "0" ] || [ "$empty_tables" != "0" ]; then
-    echo "ERROR: canonical database data verification failed (routes=$route_count, route_stop_links=$route_stop_count, active_fares=$active_fares, expected_pairs=$expected_pairs, routes_without_fares=$missing_routes, missing_pairs=$missing_pairs, invalid_fares=$invalid_fares, empty_tables=$empty_tables)." >&2
+  if [ "$route_count" = "0" ] || [ "$route_stop_count" = "0" ] || [ "$active_fares" != "$expected_pairs" ] || [ "$missing_routes" != "0" ] || [ "$missing_pairs" != "0" ] || [ "$invalid_fares" != "0" ] || [ "$empty_core_tables" != "0" ]; then
+    echo "ERROR: canonical database data verification failed (routes=$route_count, route_stop_links=$route_stop_count, active_fares=$active_fares, expected_pairs=$expected_pairs, routes_without_fares=$missing_routes, missing_pairs=$missing_pairs, invalid_fares=$invalid_fares, empty_core_tables=$empty_core_tables)." >&2
     exit 1
   fi
-  echo "Verified the single-file database: $route_count routes, $route_stop_count route-stop links, $active_fares downstream fares, no missing pairs, and all ten tables populated."
+  echo "Verified the single-file database: $route_count routes, $route_stop_count route-stop links, $active_fares downstream fares, no missing pairs, and all seven core tables populated. Complaint tables may be empty."
 
-  if [ -d /var/www/html/assets/course-evidence ]; then
-    find /var/www/html/assets/course-evidence -maxdepth 1 -type f -name 'course-evidence-*.jpg' -exec cp -n {} "$UPLOAD_DIR/" \;
-    chown www-data:www-data "$UPLOAD_DIR"/course-evidence-*.jpg 2>/dev/null || true
-  fi
 fi
 
 # Normalize Apache modules at startup so only the PHP-compatible prefork MPM is loaded.

@@ -31,7 +31,7 @@ try {
         if ($email === false || mb_strlen($email) > 100) {
             throw new InvalidArgumentException('Enter a valid email address.');
         }
-        if (!preg_match('/^\\+?[0-9]{7,15}$/', $phone)) {
+        if (!preg_match('/^[+]?[0-9]{7,15}$/', $phone)) {
             throw new InvalidArgumentException('Enter a phone number with 7 to 15 digits.');
         }
         if (strlen($password) < 10 || strlen($password) > 200) {

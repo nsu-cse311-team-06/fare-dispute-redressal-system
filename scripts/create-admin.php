@@ -14,7 +14,7 @@ $phone = trim((string)readline('Administrator phone number: '));
 $password = (string)readline('New password (10+ characters): ');
 
 if ($name === '' || mb_strlen($name) > 100 || filter_var($email, FILTER_VALIDATE_EMAIL) === false
-    || !preg_match('/^\\+?[0-9]{7,15}$/', $phone)
+    || !preg_match('/^[+]?[0-9]{7,15}$/', $phone)
     || strlen($password) < 10 || strlen($password) > 200) {
     fwrite(STDERR, "A valid name, email, phone number (7 to 15 digits), and password of at least 10 characters are required.\n");
     exit(1);

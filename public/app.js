@@ -396,9 +396,7 @@ function authPage() {
       <div class="auth-switch"><span>${registering ? "Already registered?" : "New to Fareline?"}</span>
         <button data-action="auth-mode" data-mode="${registering ? "login" : "register"}">${registering ? "Sign in" : "Create a passenger account"}</button>
       </div>
-      <p class="form-hint">${registering
-    ? "Administrator accounts are provisioned by the project team and cannot be self-registered."
-    : "Administrator? Sign in here with your provisioned Admin account. The Admin Desk appears after login."}</p>
+      ${!registering ? '<p class="form-hint">Administrator? Sign in here with your provisioned Admin account. The Admin Desk appears after login.</p>' : ""}
     </section>`;
 }
 

@@ -3,12 +3,12 @@
 SET NAMES utf8mb4;
 START TRANSACTION;
 
-INSERT INTO `USER` (full_name,email,password_hash,role) VALUES
-('CRUD Test Administrator','crud-admin@example.invalid','!test-only','Admin');
+INSERT INTO `USER` (full_name,email,password_hash,phone,role) VALUES
+('CRUD Test Administrator','crud-admin@example.invalid','!test-only','01700000998','Admin');
 SET @admin_id=LAST_INSERT_ID();
 
-INSERT INTO `USER` (full_name,email,password_hash,role) VALUES
-('CRUD Test Passenger','crud-passenger@example.invalid','!test-only','Passenger');
+INSERT INTO `USER` (full_name,email,password_hash,phone,role) VALUES
+('CRUD Test Passenger','crud-passenger@example.invalid','!test-only','01700000999','Passenger');
 SET @passenger_id=LAST_INSERT_ID();
 
 INSERT INTO BUS_OPERATOR(operator_name,license_no,status)

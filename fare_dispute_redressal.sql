@@ -21,7 +21,7 @@ CREATE TABLE `USER` (
     full_name      VARCHAR(100) NOT NULL,
     email          VARCHAR(100) NOT NULL,
     password_hash  VARCHAR(255) NOT NULL,
-    phone          VARCHAR(15),
+    phone          VARCHAR(15) NOT NULL,
     role           ENUM('Passenger','Admin') NOT NULL DEFAULT 'Passenger',
     created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT pk_user PRIMARY KEY (user_id),

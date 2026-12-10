@@ -26,9 +26,13 @@ try {
         $data = request_data();
         $name = required_string($data, 'full_name', 100);
         $email = filter_var(trim(input_text($data['email'] ?? '', 'email')), FILTER_VALIDATE_EMAIL);
+        $phone = required_string($data, 'phone', 15);
         $password = input_text($data['password'] ?? '', 'password');
         if ($email === false || mb_strlen($email) > 100) {
             throw new InvalidArgumentException('Enter a valid email address.');
+        }
+        if (!preg_match('/^\\+?[0-9]{7,15}$/', $phone)) {
+            throw new InvalidArgumentException('Enter a phone number with 7 to 15 digits.');
         }
         if (strlen($password) < 10 || strlen($password) > 200) {
             throw new InvalidArgumentException('Password must be between 10 and 200 characters.');
@@ -43,7 +47,7 @@ try {
             $name,
             strtolower($email),
             password_hash($password, PASSWORD_DEFAULT),
-            optional_string($data, 'phone', 15),
+            $phone,
         ]);
         session_regenerate_id(true);
         $_SESSION['user'] = [

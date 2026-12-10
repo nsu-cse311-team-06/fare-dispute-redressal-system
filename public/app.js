@@ -389,7 +389,7 @@ function authPage() {
       <form class="form-grid" data-form="auth" data-mode="${registering ? "register" : "login"}">
         ${registering ? `<label class="field span-2">Full name<input name="full_name" maxlength="100" autocomplete="name" required></label>` : ""}
         <label class="field span-2">Email address<input name="email" type="email" maxlength="100" autocomplete="email" required></label>
-        ${registering ? `<label class="field span-2">Phone (optional)<input name="phone" type="tel" maxlength="15" autocomplete="tel"></label>` : ""}
+        ${registering ? `<label class="field span-2">Phone number<input name="phone" type="tel" inputmode="tel" maxlength="15" pattern="[+]?[0-9]{7,15}" autocomplete="tel" placeholder="e.g. 01712345678" required></label>` : ""}
         <label class="field span-2">Password<input name="password" type="password" minlength="${registering ? "10" : "1"}" autocomplete="${registering ? "new-password" : "current-password"}" required></label>
         <div class="form-actions"><button class="button" type="submit">${registering ? "Create passenger account" : "Sign in"}</button></div>
       </form>

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+// Database connection uses Railway DB_* variables when hosted and local defaults for development.
 function database(): PDO
 {
     static $pdo = null;

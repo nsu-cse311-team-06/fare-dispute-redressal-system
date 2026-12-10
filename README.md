@@ -70,7 +70,7 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 - The `MySQL` service and PHP app run in Railway's Singapore region and communicate over Railway's private network.
 - Complaint evidence is stored in a persistent volume mounted at `/var/www/html/storage/uploads`, outside the public document root.
 - `fare_dispute_redressal.sql` is the only schema and population source. It creates the database, the ten ERD tables, six indexes, seven triggers, four views, starter records, route catalogue, ordered stops, fare rows, complaint scenarios, photos, and review history. Railway imports this file only when the database is absent or empty. Existing databases are preserved; if the schema does not match this file, startup stops instead of applying a second set of migrations. The Railway service does not run any other SQL population file.
-- The app's `/health` endpoint checks database connectivity. Database credentials are injected through Railway references and are not stored in Git.
+- The `/health` and `/health/` endpoints are **liveness checks** for Apache/PHP; they deliberately do not query MySQL. The container startup script authenticates to MySQL, verifies the approved schema and fare coverage, and stops the service on a database-readiness failure. Database credentials are injected through Railway variables and are not stored in Git.
 - Pushes to `main` trigger Railway deployments automatically. GitHub Pages publishes the separate static UI preview; a successful Pages deployment does not deploy or replace the Railway backend.
 
 **Local development:** Follow the XAMPP steps above. The Dockerfile and Railway startup script are for the hosted deployment.
@@ -101,6 +101,8 @@ The submitted ERD PDF remains unchanged. The import uses the same ten-table rela
 The following document contains the project's official approved Entity Relationship Diagram (ERD) and relational schema design:
 
 - 📑 **[ERD & Schema Design (PDF)](docs/CSE311L_Team06_ERD_Schema_Design.pdf)**
+- 🩺 **[Railway runtime and storage validation](docs/RAILWAY-RUNTIME-VALIDATION.md)**
+- 🩺 **[Railway runtime and storage validation](docs/RAILWAY-RUNTIME-VALIDATION.md)**
 
 It presents the comprehensive database design, including entities, attributes, relationships, cardinalities, primary keys, foreign keys, and the normalized logical relational schema.
 

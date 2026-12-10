@@ -13,7 +13,7 @@ RUN apt-get update \
 # enabling prefork, then assert the final Apache module list during the build.
 RUN sed -ri 's!/var/www/html!/var/www/html/public!g' \
       /etc/apache2/sites-available/*.conf /etc/apache2/apache2.conf \
-    && printf 'AliasMatch ^/health/?$ /var/www/html/public/health.php\n<Directory /var/www/html/public>\nOptions -Indexes\nAllowOverride None\nRequire all granted\n</Directory>\n' \
+    && printf 'AliasMatch ^/health/?$ /var/www/html/public/health/index.php\n<Directory /var/www/html/public>\nOptions -Indexes\nAllowOverride None\nRequire all granted\n</Directory>\n' \
       > /etc/apache2/conf-available/fareline.conf \
     && a2enconf fareline \
     && for module_file in /etc/apache2/mods-enabled/mpm_*.load; do \

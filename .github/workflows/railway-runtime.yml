@@ -1,0 +1,65 @@
+name: Fareline runtime validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  container-runtime:
+    name: Docker build, health routes, and upload volume
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Validate startup and runtime test scripts
+        run: |
+          sh -n docker/entrypoint.sh
+          sh -n docker/test-runtime.sh
+
+      - name: Build the production image
+        run: docker build --pull --tag fareline-runtime:${{ github.sha }} .
+
+      - name: Start container with a fresh persistent upload volume
+        run: |
+          docker volume create fareline-runtime-test
+          docker run --detach \
+            --name fareline-runtime-test \
+            --publish 8080:80 \
+            --mount type=volume,source=fareline-runtime-test,target=/var/www/html/storage/uploads \
+            fareline-runtime:${{ github.sha }}
+
+      - name: Wait for the liveness endpoint
+        run: |
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8080/health/ >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker logs fareline-runtime-test
+            exit 1
+          fi
+
+      - name: Verify both health paths and persistent upload permissions
+        run: sh docker/test-runtime.sh http://127.0.0.1:8080 fareline-runtime-test
+
+      - name: Lint all PHP application files
+        run: |
+          docker exec fareline-runtime-test sh -ec \
+            'find public src scripts -type f -name "*.php" -print0 | xargs -0 -n1 php -l'
+
+      - name: Remove test container and volume
+        if: always()
+        run: |
+          docker rm --force fareline-runtime-test || true
+          docker volume rm fareline-runtime-test || true

@@ -32,8 +32,10 @@ JOIN ROUTE_STOP a ON a.route_id=f.route_id AND a.stop_id=f.from_stop_id
 JOIN ROUTE_STOP b ON b.route_id=f.route_id AND b.stop_id=f.to_stop_id
 WHERE b.stop_order<=a.stop_order
 UNION ALL
-SELECT 'routes_without_active_fares',COUNT(*)
-FROM ROUTE r WHERE NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))
+SELECT 'ready_routes_without_active_fares',COUNT(*)
+FROM ROUTE r
+WHERE (SELECT COUNT(DISTINCT rs.stop_id) FROM ROUTE_STOP rs WHERE rs.route_id=r.route_id)>=2
+  AND NOT EXISTS (SELECT 1 FROM FARE f WHERE f.route_id=r.route_id AND f.effective_from<=CURDATE() AND (f.effective_to IS NULL OR f.effective_to>=CURDATE()))
 UNION ALL
 SELECT 'downstream_stop_pairs_without_active_fares',COUNT(*)
 FROM ROUTE_STOP a JOIN ROUTE_STOP b ON b.route_id=a.route_id AND b.stop_order>a.stop_order

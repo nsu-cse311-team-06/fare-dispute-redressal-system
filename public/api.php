@@ -122,7 +122,24 @@ try {
     if ($method === 'GET' && $segments === ['routes']) {
         $pdo = database();
         $rows = $pdo->query(
-            'SELECT route_id, route_name, origin, destination FROM ROUTE ORDER BY route_name'
+            'SELECT r.route_id, r.route_name, r.origin, r.destination
+             FROM ROUTE r
+             WHERE (SELECT COUNT(DISTINCT rs.stop_id) FROM ROUTE_STOP rs WHERE rs.route_id = r.route_id) >= 2
+               AND NOT EXISTS (
+                 SELECT 1
+                 FROM ROUTE_STOP a
+                 JOIN ROUTE_STOP b ON b.route_id = a.route_id AND b.stop_order > a.stop_order
+                 WHERE a.route_id = r.route_id
+                   AND NOT EXISTS (
+                     SELECT 1 FROM FARE f
+                     WHERE f.route_id = a.route_id
+                       AND f.from_stop_id = a.stop_id
+                       AND f.to_stop_id = b.stop_id
+                       AND f.effective_from <= CURDATE()
+                       AND (f.effective_to IS NULL OR f.effective_to >= CURDATE())
+                   )
+               )
+             ORDER BY r.route_name'
         )->fetchAll();
         json_response(['items' => $rows]);
     }
@@ -136,9 +153,9 @@ try {
     if ($method === 'GET' && $segments === ['buses']) {
         $pdo = database();
         $rows = $pdo->query(
-            'SELECT b.bus_id, b.operator_id, b.bus_type, bo.operator_name
+            'SELECT b.bus_id, b.operator_id, b.bus_number, b.bus_type, bo.operator_name
              FROM BUS b JOIN BUS_OPERATOR bo ON bo.operator_id = b.operator_id
-             ORDER BY bo.operator_name'
+             ORDER BY bo.operator_name, b.bus_number, b.bus_id'
         )->fetchAll();
         json_response(['items' => $rows]);
     }
@@ -174,6 +191,20 @@ try {
                           WHERE last_stop.route_id = f.route_id
                             AND last_stop.stop_id = f.to_stop_id
                             AND last_stop.stop_order = (SELECT MAX(rs.stop_order) FROM ROUTE_STOP rs WHERE rs.route_id = f.route_id)
+                      )
+                      AND (SELECT COUNT(DISTINCT rs.stop_id) FROM ROUTE_STOP rs WHERE rs.route_id = f.route_id) >= 2
+                      AND NOT EXISTS (
+                          SELECT 1 FROM ROUTE_STOP a
+                          JOIN ROUTE_STOP b ON b.route_id = a.route_id AND b.stop_order > a.stop_order
+                          WHERE a.route_id = f.route_id
+                            AND NOT EXISTS (
+                              SELECT 1 FROM FARE active_fare
+                              WHERE active_fare.route_id = a.route_id
+                                AND active_fare.from_stop_id = a.stop_id
+                                AND active_fare.to_stop_id = b.stop_id
+                                AND active_fare.effective_from <= CURDATE()
+                                AND (active_fare.effective_to IS NULL OR active_fare.effective_to >= CURDATE())
+                            )
                       )';
         }
         $sql .= ' ORDER BY r.route_name, f.effective_from DESC';
@@ -249,13 +280,20 @@ try {
         $pdo = database();
         if ($user['role'] === 'Admin') {
             $statement = $pdo->query(
-                'SELECT * FROM v_complaint_details ORDER BY filed_at DESC, complaint_id DESC'
+                'SELECT v.*, b.bus_number, b.bus_type
+                 FROM v_complaint_details v
+                 JOIN COMPLAINT c ON c.complaint_id = v.complaint_id
+                 JOIN BUS b ON b.bus_id = c.bus_id
+                 ORDER BY v.filed_at DESC, v.complaint_id DESC'
             );
         } else {
             $statement = $pdo->prepare(
-                'SELECT * FROM v_complaint_details WHERE complaint_id IN
-                    (SELECT complaint_id FROM COMPLAINT WHERE passenger_id = ?)
-                 ORDER BY filed_at DESC, complaint_id DESC'
+                'SELECT v.*, b.bus_number, b.bus_type
+                 FROM v_complaint_details v
+                 JOIN COMPLAINT c ON c.complaint_id = v.complaint_id
+                 JOIN BUS b ON b.bus_id = c.bus_id
+                 WHERE c.passenger_id = ?
+                 ORDER BY v.filed_at DESC, v.complaint_id DESC'
             );
             $statement->execute([$user['user_id']]);
         }
@@ -554,9 +592,33 @@ try {
             'operators' => 'SELECT bo.*, COUNT(DISTINCT b.bus_id) AS bus_count
                             FROM BUS_OPERATOR bo LEFT JOIN BUS b ON b.operator_id = bo.operator_id
                             GROUP BY bo.operator_id ORDER BY bo.operator_name',
-            'routes' => 'SELECT r.*, COUNT(DISTINCT rs.stop_id) AS stop_count
-                         FROM ROUTE r LEFT JOIN ROUTE_STOP rs ON rs.route_id = r.route_id
-                         GROUP BY r.route_id ORDER BY r.route_name',
+            'routes' => 'SELECT route_summary.*,
+                         CASE WHEN route_summary.stop_count >= 2 AND route_summary.missing_pair_count = 0
+                              THEN "Ready" ELSE "Draft" END AS readiness
+                         FROM (
+                           SELECT r.route_id, r.route_name, r.origin, r.destination,
+                                  COUNT(DISTINCT rs.stop_id) AS stop_count,
+                                  (SELECT COUNT(DISTINCT f.from_stop_id, f.to_stop_id)
+                                   FROM FARE f WHERE f.route_id = r.route_id
+                                     AND f.effective_from <= CURDATE()
+                                     AND (f.effective_to IS NULL OR f.effective_to >= CURDATE())) AS active_fare_count,
+                                  (COUNT(DISTINCT rs.stop_id) * (COUNT(DISTINCT rs.stop_id) - 1) / 2) AS required_fare_count,
+                                  (SELECT COUNT(*)
+                                   FROM ROUTE_STOP a
+                                   JOIN ROUTE_STOP b ON b.route_id = a.route_id AND b.stop_order > a.stop_order
+                                   WHERE a.route_id = r.route_id
+                                     AND NOT EXISTS (
+                                       SELECT 1 FROM FARE active_fare
+                                       WHERE active_fare.route_id = a.route_id
+                                         AND active_fare.from_stop_id = a.stop_id
+                                         AND active_fare.to_stop_id = b.stop_id
+                                         AND active_fare.effective_from <= CURDATE()
+                                         AND (active_fare.effective_to IS NULL OR active_fare.effective_to >= CURDATE())
+                                     )) AS missing_pair_count
+                           FROM ROUTE r LEFT JOIN ROUTE_STOP rs ON rs.route_id = r.route_id
+                           GROUP BY r.route_id
+                         ) route_summary
+                         ORDER BY route_summary.route_name',
             'stops' => 'SELECT s.*, COUNT(DISTINCT rs.route_id) AS route_count
                         FROM STOP s LEFT JOIN ROUTE_STOP rs ON rs.stop_id = s.stop_id
                         GROUP BY s.stop_id ORDER BY s.stop_name',
@@ -633,6 +695,7 @@ try {
                 'area' => optional_string($data, 'area', 100),
             ],
             'buses' => [
+                'bus_number' => optional_string($data, 'bus_number', 20),
                 'bus_type' => optional_string($data, 'bus_type', 30),
                 'operator_id' => positive_int($data['operator_id'] ?? null, 'operator_id'),
             ],
@@ -651,6 +714,10 @@ try {
             ],
         };
 
+        if ($resource === 'routes'
+            && mb_strtolower(trim($fields['origin'])) === mb_strtolower(trim($fields['destination']))) {
+            throw new InvalidArgumentException('Origin and destination must be different.');
+        }
         if ($resource === 'operators' && !in_array($fields['status'], ['Active', 'Suspended'], true)) {
             throw new InvalidArgumentException('Choose Active or Suspended for operator status.');
         }

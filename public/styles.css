@@ -133,6 +133,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .auth-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
 .auth-actions .button { width: 100%; min-height: 46px; padding: 10px 12px; }
 .required-indicator { margin-left: 5px; color: #a33b32; font-size: 10px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+.optional-indicator { margin-left: 5px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+.management-guidance { max-width: 560px; margin: -8px 0 14px; line-height: 1.6; }
 .password-guidance { margin: -3px 0 0; padding: 11px 13px; border: 1px solid #dce9de; border-radius: 8px; color: #355b4e; background: #f1f7f1; font-size: 12px; line-height: 1.55; }
 .password-guidance strong { color: var(--green-dark); }
 .password-input-wrap { position: relative; display: flex; width: 100%; }

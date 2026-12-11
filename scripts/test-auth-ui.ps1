@@ -5,6 +5,7 @@ $api = Get-Content (Join-Path $root "public\api.php") -Raw
 $css = Get-Content (Join-Path $root "public\styles.css") -Raw
 $index = Get-Content (Join-Path $root "public\index.html") -Raw
 $builder = Get-Content (Join-Path $root "scripts\build-pages-preview.py") -Raw
+$entrypoint = Get-Content (Join-Path $root "docker\entrypoint.sh") -Raw
 
 $checks = @(
     @{ Name = "Signup phone field requires an 11-digit Bangladesh mobile number"; Pattern = 'name="phone"[^>]*maxlength="11" minlength="11" pattern="01\[3-9\]\[0-9\]\{8\}"[^>]*aria-required="true"[^>]*required'; Text = $app },
@@ -24,7 +25,19 @@ $checks = @(
     @{ Name = "Frontend reads actual route records from API responses"; Pattern = 'state\.routes = results\[0\]\.items'; Text = $app },
     @{ Name = "Frontend reads actual fare records from API responses"; Pattern = 'state\.fares = results\[2\]\.items'; Text = $app },
     @{ Name = "Bus manager loads the operator lookup before rendering its form"; Pattern = 'if \(state\.manageResource === "buses"\) \{[\s\S]{0,160}request\("manage/operators"\)[\s\S]{0,100}state\.operators = lookup\.items'; Text = $app },
-    @{ Name = "Homepage no longer hardcodes a fare formula"; Pattern = 'Tk 2\.70/km|Tk 10 minimum'; Text = $app; Negative = $true }
+    @{ Name = "Homepage no longer hardcodes a fare formula"; Pattern = 'Tk 2\.70/km|Tk 10 minimum'; Text = $app; Negative = $true },
+    @{ Name = "All form controls receive consistent Required and Optional markers"; Pattern = 'function decorateFormFields\(root\)[\s\S]{0,700}required-indicator[\s\S]{0,350}optional-indicator'; Text = $app },
+    @{ Name = "Signup activates browser password complexity rules"; Pattern = 'requireComplexity: registering[\s\S]{0,180}describedBy:'; Text = $app },
+    @{ Name = "Browser password pattern requires all four character classes"; Pattern = 'const complexityAttributes = requireComplexity[\s\S]{0,180}pattern='; Text = $app },
+    @{ Name = "Passenger routes exclude incomplete stop and fare schedules"; Pattern = 'COUNT\(DISTINCT rs\.stop_id\)[\s\S]{0,650}NOT EXISTS\s*\('; Text = $api },
+    @{ Name = "Admin route list exposes Ready and Draft state"; Pattern = 'route_summary\.missing_pair_count = 0[\s\S]{0,100}AS readiness'; Text = $api },
+    @{ Name = "Passenger complaint form lists individual buses"; Pattern = 'const busOptions = state\.buses\.map\(\(bus\) =>[\s\S]{0,180}busLabel\(bus\)'; Text = $app },
+    @{ Name = "Complaint records include bus registration and type"; Pattern = 'SELECT v\.\*, b\.bus_number, b\.bus_type'; Text = $api },
+    @{ Name = "Admin bus management supports the real vehicle registration field"; Pattern = 'columns: \["operator_name", "bus_number", "bus_type"\][\s\S]{0,300}key: "bus_number"'; Text = $app },
+    @{ Name = "Admin API validates different route origin and destination"; Pattern = 'Origin and destination must be different'; Text = $api },
+    @{ Name = "Pages preview copy contains no stale hardcoded database totals"; Pattern = '150 Dhaka routes|2,672 ordered route-stop|11 December 2026'; Text = $builder; Negative = $true },
+    @{ Name = "Incomplete routes are treated as drafts instead of preventing startup"; Pattern = 'draft_routes=\$\(mysql_admin'; Text = $entrypoint },
+    @{ Name = "Incomplete route pairs are non-blocking while the passenger API filters them"; Pattern = '\|\| \[ "\$missing_pairs" != "0" \]'; Text = $entrypoint; Negative = $true }
 )
 
 $failed = 0
@@ -39,6 +52,12 @@ foreach ($check in $checks) {
     }
 }
 
+if ($app.Contains('join(" ? ")')) {
+    Write-Host "FAIL  Route sequence contains the old question-mark placeholder" -ForegroundColor Red
+    $failed++
+} else {
+    Write-Host "PASS  Route sequence contains no question-mark placeholder" -ForegroundColor Green
+}
 $mainCacheBusted = ($index -match 'href="styles\.css\?v=[^"]+"') -and ($index -match 'src="app\.js\?v=[^"]+"')
 if ($mainCacheBusted) {
     Write-Host "PASS  Main app uses versioned JS and CSS asset URLs" -ForegroundColor Green

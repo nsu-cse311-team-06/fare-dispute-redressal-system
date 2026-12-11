@@ -31,7 +31,7 @@ html, js_count = re.subn(
 connection_marker = '    <div class="connection-banner" id="connectionBanner" role="status" hidden></div>'
 notice = "\n".join([
     '    <aside class="pages-deployment-note" aria-label="Live deployment information">',
-    '      <div><strong>Live production is on Railway.</strong> Fareline is running with PHP 8.3, Apache, and MySQL 8. The live catalogue currently serves 150 Dhaka routes, 358 stops, and 2,672 ordered route-stop links. Passengers can register, sign in, look up stored fares for journeys between downstream stops, submit and edit disputes with photo evidence, and track cases. Administrators can review complaints, manage routes, stops, operators, buses, fares and route-stop sequences, and view reports. This GitHub Pages site is a static visual preview; sign-in, database changes, uploads, and live fare lookups are available on Railway. The live Railway Admin API also passed a controlled operator CREATE/READ/UPDATE/DELETE check on 11 December 2026; this does not make the Pages preview database-connected.</div>',
+    '      <div><strong>Live production is on Railway.</strong> This GitHub Pages site is a static preview. The live Fareline application uses PHP, Apache and MySQL for current routes and approved fares, passenger accounts, complaint submission and tracking, evidence uploads, and administrator tools. GitHub Pages cannot connect to the production database, sign in, submit complaints, or upload evidence. Use the live Railway site for interactive work.</div>',
     '      <a href="https://fareline-production.up.railway.app/" target="_blank" rel="noopener noreferrer">Go to production Fareline</a>',
     '    </aside>',
     '',

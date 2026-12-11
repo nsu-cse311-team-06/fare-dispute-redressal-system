@@ -52,7 +52,7 @@ This confirms live PHP/PDO/MySQL CRUD integration for the operator resource thro
    ```
 
    Open [http://127.0.0.1:8000](http://127.0.0.1:8000). If MySQL uses another port or credentials, set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` in the same PowerShell window before starting PHP. Defaults are `127.0.0.1:3306`, database `fare_dispute_db`, user `root`, and an empty password.
-4. Create a passenger account on the site. To create or promote an administrator, open a second PowerShell window in the repository directory and run:
+4. Create a passenger account on the site. Every required field is labelled. Passenger registration requires an 11-digit Bangladesh mobile number beginning 013–019 and a confirmed password of 8–64 characters with an uppercase letter, a lowercase letter, a number, and a special character; the browser and PHP API enforce the same rules. To create or promote an administrator, open a second PowerShell window in the repository directory and run:
 
    ```powershell
    & "C:\xampp\php\php.exe" scripts/create-admin.php
@@ -76,7 +76,7 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 - The `MySQL` service and PHP app run in Railway's Singapore region and communicate over Railway's private network.
 - Complaint evidence is stored in a persistent volume mounted at `/var/www/html/storage/uploads`, outside the public document root.
 - `fare_dispute_redressal.sql` is the only schema and population source. It creates the database, the ten ERD tables, six indexes, seven triggers, four views, starter records, route catalogue, ordered stops, fare rows, complaint scenarios, photos, and review history. Railway imports this file only when the database is absent or empty. Existing databases are preserved; if the schema does not match this file, startup stops instead of applying a second set of migrations. The Railway service does not run any other SQL population file.
-- The `/health` and `/health/` endpoints are **liveness checks** for Apache/PHP; they deliberately do not query MySQL. The container startup script authenticates to MySQL, verifies the approved schema and fare coverage, and stops the service on a database-readiness failure. Database credentials are injected through Railway variables and are not stored in Git.
+- The `/health` and `/health/` endpoints are **liveness checks** for Apache/PHP; they deliberately do not query MySQL. The container startup script authenticates to MySQL and verifies the approved schema, core data and fare integrity. A route with fewer than two ordered stops, or with any missing current downstream fare, is retained as an administrator **Draft** and excluded from passenger route/fare selection; it does not take the entire site offline. Invalid active fare amounts, empty core tables, or a schema mismatch still stop startup. Database credentials are injected through Railway variables and are not stored in Git.
 - Pushes to `main` trigger Railway deployments automatically. GitHub Pages publishes the separate static UI preview; a successful Pages deployment does not deploy or replace the Railway backend.
 
 **Local development:** Follow the XAMPP steps above. The Dockerfile and Railway startup script are for the hosted deployment.

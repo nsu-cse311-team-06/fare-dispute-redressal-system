@@ -11,6 +11,7 @@ const state = {
   fares: [],
   stops: [],
   routeStops: [],
+  adminRoutes: [],
   connection: false,
 };
 
@@ -35,7 +36,8 @@ const resourceConfig = {
   routes: {
     label: "Routes",
     singular: "route",
-    columns: ["route_name", "origin", "destination", "stop_count"],
+    columns: ["route_name", "origin", "destination", "stop_count", "active_fare_count", "required_fare_count", "missing_pair_count", "readiness"],
+    description: "A route is a draft until it has at least two stops in order and an active fare for every downstream stop pair. Draft routes are hidden from passenger fare lookup.",
     fields: [
       { key: "route_name", label: "Route name", required: true },
       { key: "origin", label: "Origin", required: true },
@@ -54,9 +56,11 @@ const resourceConfig = {
   buses: {
     label: "Buses",
     singular: "bus",
-    columns: ["operator_name", "bus_type"],
+    columns: ["operator_name", "bus_number", "bus_type"],
+    description: "Register each vehicle separately so passengers can select the actual bus they travelled on.",
     fields: [
-      { key: "bus_type", label: "Bus type" },
+      { key: "bus_number", label: "Registration number", maxLength: 20 },
+      { key: "bus_type", label: "Bus type", maxLength: 30 },
       { key: "operator_id", label: "Operator", type: "lookup", lookup: "operators", valueKey: "operator_id", textKey: "operator_name", required: true },
     ],
   },
@@ -64,6 +68,7 @@ const resourceConfig = {
     label: "Fares",
     singular: "fare record",
     columns: ["route_name", "boarding_stop", "destination_stop", "approved_fare", "effective_from", "effective_to"],
+    description: "Add an active fare for every downstream boarding and destination stop pair. Only complete routes appear in passenger lookup.",
     fields: [
       { key: "route_id", label: "Route", type: "lookup", lookup: "routes", valueKey: "route_id", textKey: "route_name", required: true },
       { key: "from_stop_id", label: "Boarding stop", type: "route-stop", role: "boarding", required: true },
@@ -77,6 +82,7 @@ const resourceConfig = {
     label: "Route stops",
     singular: "route stop",
     columns: ["route_name", "stop_name", "stop_order"],
+    description: "Add every stop in travel order. A route needs at least two stops, then an active fare for each downstream stop pair, before passengers can use it.",
     fields: [
       { key: "route_id", label: "Route", type: "lookup", lookup: "routes", valueKey: "route_id", textKey: "route_name", required: true },
       { key: "stop_id", label: "Stop", type: "lookup", lookup: "stops", valueKey: "stop_id", textKey: "stop_name", required: true },
@@ -100,6 +106,14 @@ function escapeHtml(value) {
 
 function money(value) {
   return `৳${Number(value || 0).toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function busLabel(bus) {
+  const registration = String(bus.bus_number || "").trim();
+  const type = String(bus.bus_type || "").trim();
+  const details = [registration, type].filter(Boolean).join(" · ");
+  const operator = String(bus.operator_name || "Operator").trim();
+  return `${details || "Bus"} — ${operator}`;
 }
 
 function routeLabel(route) {
@@ -185,6 +199,9 @@ async function loadLookups() {
   state.fares = results[2].items;
   state.stops = results[3].items;
   state.routeStops = results[4].items;
+  state.adminRoutes = state.user?.role === "Admin"
+    ? (await request("manage/routes")).items
+    : [];
 }
 
 function renderAccount() {
@@ -215,29 +232,31 @@ function setPage(page) {
 
 function homePage() {
   const routeCount = state.routes.length;
-  const stopCount = state.stops.length;
-  const routeStopCount = state.routeStops.length;
+  const readyRouteIds = new Set(state.routes.map((route) => Number(route.route_id)));
+  const passengerRouteStops = state.routeStops.filter((item) => readyRouteIds.has(Number(item.route_id)));
+  const stopCount = new Set(passengerRouteStops.map((item) => Number(item.stop_id))).size;
   const routeStopMap = new Map();
   state.routeStops.forEach((item) => {
     if (!routeStopMap.has(Number(item.route_id))) routeStopMap.set(Number(item.route_id), []);
     routeStopMap.get(Number(item.route_id)).push(item.stop_name);
   });
+  const visibleRouteStopCount = passengerRouteStops.length;
   const visibleRoutes = state.routes.slice(0, 12);
   const routeRows = visibleRoutes.map((route) => {
-    const sequence = (routeStopMap.get(Number(route.route_id)) || []).join(" ? ");
+    const sequence = (routeStopMap.get(Number(route.route_id)) || []).join(" → ");
     return '<tr><td><strong>' + escapeHtml(routeLabel(route)) + '</strong></td>' +
       '<td>' + escapeHtml(sequence || "Stop sequence not returned by API") + '</td></tr>';
   }).join("") || '<tr><td colspan="2">No route records were returned by the database.</td></tr>';
   const fareMessage = state.fares.length
-    ? "Every listed route has a fare schedule. Select any two stops in travel order on the live app to calculate the journey fare."
+    ? "Approved fares are loaded from the database. Choose a route and stop pair in Fare lookup to check the exact amount."
     : "No fare records were returned by the database. Check the live database connection.";
   return [
     '<section class="hero">',
       '<div class="hero-copy">',
-        '<p class="eyebrow">Dhaka ? Public transport</p>',
+        '<p class="eyebrow">Dhaka · Public transport</p>',
         '<h1>Know the route. Verify the fare.</h1>',
         '<p>Browse database-listed Dhaka bus routes and stop sequences. Fare and vehicle details are shown only when supported by database records.</p>',
-        '<button class="button" data-page="fares">View fare records <span aria-hidden="true">?</span></button>',
+        '<button class="button" data-page="fares">View fare records →</button>',
       '</div>',
       '<div class="hero-art" aria-hidden="true">',
         '<div class="route-line"></div>',
@@ -252,7 +271,7 @@ function homePage() {
     '<section class="feature-grid">',
       '<article class="feature-card"><span class="feature-icon">01</span><h3>' + routeCount + ' route listings</h3><p>Route records returned by the database.</p></article>',
       '<article class="feature-card"><span class="feature-icon">02</span><h3>' + stopCount + ' stop labels</h3><p>Distinct stop records returned by the database.</p></article>',
-      '<article class="feature-card"><span class="feature-icon">03</span><h3>' + routeStopCount.toLocaleString("en-BD") + ' route-stop links</h3><p>Ordered stop membership returned by the database.</p></article>',
+      '<article class="feature-card"><span class="feature-icon">03</span><h3>' + visibleRouteStopCount.toLocaleString("en-BD") + ' route-stop links</h3><p>Ordered stop membership returned by the database.</p></article>',
     '</section>',
     '<section class="panel" style="margin-top:18px">',
       '<div class="section-heading"><div><p class="eyebrow eyebrow-dark">Dhaka route catalogue</p><h2>Routes and their stop sequences</h2></div><span class="form-hint">' + (state.connection ? "Live database" : "Database unavailable") + '</span></div>',
@@ -365,11 +384,14 @@ function fareTable(items) {
     </tbody></table></div>`;
 }
 
-function passwordFieldMarkup({ id, name, label, autocomplete, minLength = 1 }) {
+function passwordFieldMarkup({ id, name, label, autocomplete, minLength = 1, requireComplexity = false, describedBy = "" }) {
+  const complexityAttributes = requireComplexity
+    ? `pattern="(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,64}" title="Use 8–64 characters with an uppercase letter, a lowercase letter, a number, and a special character." aria-describedby="${describedBy}"`
+    : "";
   return `
-    <label class="field span-2">${label}${minLength > 1 ? ' <span class="required-indicator">Required</span>' : ""}
+    <label class="field span-2">${label} <span class="required-indicator">Required</span>
       <div class="password-input-wrap">
-        <input id="${id}" name="${name}" type="password" minlength="${minLength}" maxlength="64" autocomplete="${autocomplete}" required>
+        <input id="${id}" name="${name}" type="password" minlength="${minLength}" maxlength="64" autocomplete="${autocomplete}" ${complexityAttributes} required>
         <button class="password-toggle" type="button" data-action="toggle-password" data-target="${id}" aria-label="Show password" aria-pressed="false" title="Show password">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
           <span class="password-toggle-label">Show</span>
@@ -381,7 +403,7 @@ function passwordFieldMarkup({ id, name, label, autocomplete, minLength = 1 }) {
 function authPage() {
   const registering = state.authMode === "register";
   const passwordGuidance = registering
-    ? '<p class="password-guidance span-2">Password requirements: <strong>8–64 characters</strong>, including at least one uppercase letter, one lowercase letter, one number, and one special character (such as !, @, or #).</p>'
+    ? '<p id="passwordGuidance" class="password-guidance span-2">Use <strong>8–64 characters</strong> and include at least one uppercase letter, one lowercase letter, one number, and one special character (such as !, @, or #).</p>'
     : "";
   return `
     <section class="panel auth-card">
@@ -393,7 +415,7 @@ function authPage() {
         <label class="field span-2">Email address <span class="required-indicator">Required</span><input name="email" type="email" maxlength="100" autocomplete="email" required></label>
         ${registering ? `<label class="field span-2">Bangladesh mobile number <span class="required-indicator">Required</span><input name="phone" type="tel" inputmode="numeric" maxlength="11" minlength="11" pattern="01[3-9][0-9]{8}" autocomplete="tel-national" placeholder="e.g. 01712345678" aria-required="true" required><span class="form-hint">Enter exactly 11 digits starting with 013–019. Example: 01712345678.</span></label>` : ""}
         ${passwordGuidance}
-        ${passwordFieldMarkup({ id: "authPassword", name: "password", label: "Password", autocomplete: registering ? "new-password" : "current-password", minLength: registering ? 8 : 1, maxLength: 64 })}
+        ${passwordFieldMarkup({ id: "authPassword", name: "password", label: "Password", autocomplete: registering ? "new-password" : "current-password", minLength: registering ? 8 : 1, requireComplexity: registering, describedBy: registering ? "passwordGuidance" : "" })}
         ${registering ? passwordFieldMarkup({ id: "authConfirmPassword", name: "confirm_password", label: "Confirm password", autocomplete: "new-password", minLength: 8, maxLength: 64 }) : ""}
         <div class="form-actions auth-actions">
           <button class="button" type="submit">${registering ? "Create new account" : "Sign in"}</button>
@@ -422,9 +444,8 @@ function fileComplaintPage() {
     boarding ? routeSequence.filter((stop) => Number(stop.stop_order) > Number(boarding.stop_order)) : [],
     "stop_id", "stop_name",
   );
-  const operatorBuses = [...new Map(state.buses.map((bus) => [String(bus.operator_id), bus])).values()];
-  const busOptions = operatorBuses.map((bus) =>
-    `<option value="${escapeHtml(bus.bus_id)}">${escapeHtml(bus.operator_name)}</option>`
+  const busOptions = state.buses.map((bus) =>
+    `<option value="${escapeHtml(bus.bus_id)}">${escapeHtml(busLabel(bus))}</option>`
   ).join("");
   return `
     ${pageHead("Passenger services", "Tell us what happened.", "Choose the route and stops, then provide your bus and payment details. A tracking number is generated when your complaint is saved.")}
@@ -439,9 +460,10 @@ function fileComplaintPage() {
         <label class="field">Destination stop
           <select id="complaintTo" name="to_stop_id" required>${selectOptions(destinations, "id", "name", "Choose boarding stop first")}</select>
         </label>
-        <p id="complaintFarePreview" class="form-hint span-2">Your submitted journey must match an active fare record in MySQL. The approved amount is stored in FARE.approved_fare.</p>
-        <label class="field">Bus operator
-          <select name="bus_id" required><option value="">Choose an operator</option>${busOptions}</select>
+        <p id="complaintFarePreview" class="form-hint span-2">The approved fare for this route and stop pair is added automatically.</p>
+        <label class="field">Bus
+          <select name="bus_id" required><option value="">Choose the bus you travelled on</option>${busOptions}</select>
+          <span class="form-hint">Select the actual vehicle, not just the bus operator.</span>
         </label>
         <label class="field">Journey date<input name="journey_date" type="date" value="${localDate()}" max="${localDate()}" required></label>
         <label class="field">Approximate time<input name="journey_time" type="time"></label>
@@ -465,15 +487,15 @@ function complaintTable(items, admin = false) {
       <td><span class="tracking">${escapeHtml(item.tracking_number)}</span></td>
       ${admin ? `<td>${escapeHtml(item.passenger_name)}</td>` : ""}
       <td>${escapeHtml(item.route_name)}<div class="form-hint">${escapeHtml(item.boarding_stop)} → ${escapeHtml(item.destination_stop)}</div></td>
-      <td>${escapeHtml(item.operator_name)}</td>
+      <td>${escapeHtml(busLabel(item))}</td>
       <td>${money(item.amount_paid)}<div class="form-hint">fare ${money(item.approved_fare)}</div></td>
       <td>${money(item.fare_difference)}</td>
       <td>${statusBadge(item.status)}</td>
       <td><div class="row-actions">
-        ${admin ? `<button class="button button-quiet" data-action="review" data-id="${item.complaint_id}">Review</button>` : ""}
+        ${admin ? `<button class="button button-quiet" data-action="review" data-id="${item.complaint_id}" aria-label="Review complaint ${escapeHtml(item.tracking_number)}">Review</button>` : ""}
         ${item.photos?.length ? `<button class="button button-quiet" data-action="show-photos" data-id="${item.complaint_id}" data-count="${item.photos.length}">Evidence (${item.photos.length})</button>` : ""}
-        <button class="button button-quiet" data-action="edit-complaint" data-id="${item.complaint_id}">Edit</button>
-        <button class="button button-quiet" data-action="delete-complaint" data-id="${item.complaint_id}" aria-label="Delete complaint">Delete</button>
+        <button class="button button-quiet" data-action="edit-complaint" data-id="${item.complaint_id}" aria-label="Edit complaint ${escapeHtml(item.tracking_number)}">Edit</button>
+        <button class="button button-quiet" data-action="delete-complaint" data-id="${item.complaint_id}" aria-label="Delete complaint ${escapeHtml(item.tracking_number)}">Delete</button>
       </div></td>
     </tr>`).join("")}</tbody></table></div>`;
 }
@@ -596,6 +618,7 @@ async function managePage() {
     ).join("")}</div>
     <div class="two-column">
       <section class="panel"><h2 id="manageFormTitle">Add ${config.singular}</h2>
+        ${config.description ? `<p class="form-hint management-guidance">${escapeHtml(config.description)}</p>` : ""}
         <form id="manageForm" class="form-grid" data-resource="${state.manageResource}">
           <input type="hidden" name="record_id">
           ${config.fields.map((field) => renderField(field)).join("")}
@@ -613,14 +636,15 @@ function renderField(field, value = "") {
   const options = field.type === "select"
     ? field.options.map((option) => `<option value="${escapeHtml(option)}" ${String(value) === option ? "selected" : ""}>${escapeHtml(option)}</option>`).join("")
     : field.type === "lookup"
-      ? (state[field.lookup] || []).map((option) =>
+      ? ((field.lookup === "routes" && state.user?.role === "Admin" ? state.adminRoutes : state[field.lookup]) || []).map((option) =>
         `<option value="${escapeHtml(option[field.valueKey])}" ${String(value) === String(option[field.valueKey]) ? "selected" : ""}>${escapeHtml(option[field.textKey])}</option>`
       ).join("")
       : "";
   const type = field.type === "lookup" || field.type === "route-stop" ? "select" : (field.type || "text");
-  const attributes = field.type === "number"
-    ? `min="${field.min}" step="${field.step}"`
-    : "";
+  const attributes = [
+    field.type === "number" ? `min="${field.min}" step="${field.step}"` : "",
+    field.maxLength ? `maxlength="${field.maxLength}"` : "",
+  ].filter(Boolean).join(" ");
   return `<label class="field">${escapeHtml(field.label)}
     ${type === "select"
       ? `<select name="${field.key}" ${field.required ? "required" : ""}><option value="">Choose ${escapeHtml(field.label.toLowerCase())}</option>${options}</select>`
@@ -653,14 +677,19 @@ function refreshManageFareStops(fromStopId = "", toStopId = "") {
 
 function manageTable(config, rows) {
   if (!rows.length) return `<div class="empty-state">No ${escapeHtml(config.label.toLowerCase())} have been added.</div>`;
-  const columnLabels = { approved_fare: "Fare (BDT)" };
+  const columnLabels = { approved_fare: "Fare (BDT)", active_fare_count: "Active fares", required_fare_count: "Required fares", missing_pair_count: "Missing fares", readiness: "Setup status" };
   const headers = config.columns.map((column) => "<th>" + escapeHtml(columnLabels[column] || column.replaceAll("_", " ")) + "</th>").join("");
   const rowId = (row) => config === resourceConfig["route-stops"] ? `${row.route_id}-${row.stop_id}` : "";
   const idField = { operators: "operator_id", routes: "route_id", stops: "stop_id", buses: "bus_id", fares: "fare_id", "route-stops": null }[state.manageResource];
   return `<div class="table-wrap"><table><thead><tr>${headers}<th>Actions</th></tr></thead><tbody>
     ${rows.map((row) => `<tr data-searchable="${escapeHtml(config.columns.map((key) => row[key] ?? "").join(" "))}">
       ${config.columns.map((key) => {
-        const value = key === "approved_fare" ? money(row[key]) : (row[key] ?? "?");
+        if (key === "readiness") {
+          const readiness = row.readiness || "Draft";
+          const badgeClass = readiness === "Ready" ? "status-resolved" : "status-review";
+          return `<td><span class="status ${badgeClass}">${escapeHtml(readiness)}</span></td>`;
+        }
+        const value = key === "approved_fare" ? money(row[key]) : (row[key] ?? "—");
         return `<td>${escapeHtml(value)}</td>`;
       }).join("")}
       <td><div class="row-actions"><button class="button button-quiet" data-action="edit-resource" data-resource="${state.manageResource}" data-id="${idField ? row[idField] : rowId(row)}">Edit</button>
@@ -695,7 +724,29 @@ async function render() {
     try { await renderAdmin(); }
     catch (error) { showErrorPage(error); }
   }
+  decorateFormFields(app);
   app.focus({ preventScroll: true });
+}
+
+function decorateFormFields(root) {
+  root.querySelectorAll("form label.field").forEach((label) => {
+    const control = label.querySelector("input:not([type=hidden]), select, textarea");
+    if (!control) return;
+    if (control.required) {
+      if (!label.querySelector(".required-indicator")) {
+        const marker = document.createElement("span");
+        marker.className = "required-indicator";
+        marker.textContent = "Required";
+        control.insertAdjacentElement("beforebegin", marker);
+      }
+      return;
+    }
+    if (/\boptional\b/i.test(label.textContent) || label.querySelector(".optional-indicator")) return;
+    const marker = document.createElement("span");
+    marker.className = "optional-indicator";
+    marker.textContent = "Optional";
+    control.insertAdjacentElement("beforebegin", marker);
+  });
 }
 
 function showErrorPage(error) {
@@ -710,6 +761,7 @@ function dialog(title, content) {
   }
   $(".dialog-head h2", element).textContent = title;
   $(".dialog-body", element).innerHTML = content;
+  decorateFormFields(element);
   element.showModal();
   return element;
 }
@@ -727,9 +779,8 @@ async function openComplaintEditor(id) {
   const fareOptions = routeFares.map((fare) =>
     `<option value="${fare.fare_id}" ${Number(fare.fare_id) === Number(item.fare_id) ? "selected" : ""}>${escapeHtml(`${fare.boarding_stop} to ${fare.destination_stop} - ${money(fare.approved_fare)}`)}</option>`
   ).join("");
-  const operatorBuses = [...new Map(state.buses.map((bus) => [String(bus.operator_id), bus])).values()];
-  const busOptions = operatorBuses.map((bus) =>
-    `<option value="${bus.bus_id}" ${Number(bus.bus_id) === Number(item.bus_id) ? "selected" : ""}>${escapeHtml(bus.operator_name)}</option>`
+  const busOptions = state.buses.map((bus) =>
+    `<option value="${bus.bus_id}" ${Number(bus.bus_id) === Number(item.bus_id) ? "selected" : ""}>${escapeHtml(busLabel(bus))}</option>`
   ).join("");
   dialog(`Edit ${item.tracking_number}`, `
     <form id="editComplaintForm" class="form-grid" data-id="${item.complaint_id}">
@@ -911,6 +962,7 @@ document.addEventListener("submit", async (event) => {
       const result = await request(`auth/${mode}`, { method: "POST", body: formObject(form) });
       state.user = result.user;
       state.csrfToken = result.csrfToken;
+      await loadLookups();
       renderAccount();
       announce(mode === "register" ? "Passenger account created." : `Welcome back, ${result.user.full_name}.`);
       setPage(mode === "register" ? "file" : (result.user.role === "Admin" ? "admin" : "cases"));

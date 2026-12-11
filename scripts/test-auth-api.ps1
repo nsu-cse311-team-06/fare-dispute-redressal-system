@@ -53,9 +53,35 @@ try {
     $shortResponse = $client.PostAsync("$base/api.php?path=auth/register", $shortContent).GetAwaiter().GetResult()
     $shortText = $shortResponse.Content.ReadAsStringAsync().GetAwaiter().GetResult()
     if ([int]$shortResponse.StatusCode -ne 422 -or $shortText -notmatch "between 8 and 64 characters") {
-        throw "A password shorter than 10 characters was not rejected as expected: HTTP $([int]$shortResponse.StatusCode) $shortText"
+        throw "A password shorter than 8 characters was not rejected as expected: HTTP $([int]$shortResponse.StatusCode) $shortText"
     }
     Write-Host "PASS  PHP API rejects a short password (HTTP 422)" -ForegroundColor Green
+
+    $weakPayload = $basePayload + @{
+        password = "lowercase9"
+        confirm_password = "lowercase9"
+    }
+    $weakBody = ConvertTo-Json -InputObject $weakPayload -Compress
+    $weakContent = New-Object System.Net.Http.StringContent($weakBody, [System.Text.Encoding]::UTF8, "application/json")
+    $weakResponse = $client.PostAsync("$base/api.php?path=auth/register", $weakContent).GetAwaiter().GetResult()
+    $weakText = $weakResponse.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    if ([int]$weakResponse.StatusCode -ne 422 -or $weakText -notmatch "uppercase letter") {
+        throw "A password without the required character mix was not rejected: HTTP $([int]$weakResponse.StatusCode) $weakText"
+    }
+    Write-Host "PASS  PHP API rejects a password without all four character classes (HTTP 422)" -ForegroundColor Green
+
+    $badPhonePayload = $basePayload.Clone()
+    $badPhonePayload.phone = "01234567890"
+    $badPhonePayload.password = "CorrectHorse9!"
+    $badPhonePayload.confirm_password = "CorrectHorse9!"
+    $badPhoneBody = ConvertTo-Json -InputObject $badPhonePayload -Compress
+    $badPhoneContent = New-Object System.Net.Http.StringContent($badPhoneBody, [System.Text.Encoding]::UTF8, "application/json")
+    $badPhoneResponse = $client.PostAsync("$base/api.php?path=auth/register", $badPhoneContent).GetAwaiter().GetResult()
+    $badPhoneText = $badPhoneResponse.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    if ([int]$badPhoneResponse.StatusCode -ne 422 -or $badPhoneText -notmatch "11-digit Bangladesh mobile number") {
+        throw "An invalid Bangladesh mobile number was not rejected: HTTP $([int]$badPhoneResponse.StatusCode) $badPhoneText"
+    }
+    Write-Host "PASS  PHP API rejects an invalid Bangladesh mobile number (HTTP 422)" -ForegroundColor Green
     Write-Host "AUTH_API_TESTS=PASS" -ForegroundColor Green
 }
 finally {

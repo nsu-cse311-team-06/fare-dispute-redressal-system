@@ -1,7 +1,7 @@
 -- =====================================================================
 -- CSE311L | Team 06 | Section 3
 -- Project: Public Transport Fare Dispute Redressal System
--- Database script (Compatible with MySQL 8.0.16+ and MariaDB 10.4+)
+-- Database script (validated with MySQL 8.4; see README for local requirements)
 -- Contents: Schema, Constraints, Triggers, Views, Sample Data, Test Queries
 -- =====================================================================
 

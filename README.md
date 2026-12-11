@@ -57,12 +57,38 @@ The database workflow imports the canonical SQL into a disposable MySQL 8.4 test
 
 Post-deployment smoke checks confirmed HTTP 200 responses for the live app, its versioned JavaScript bundle, the GitHub Pages overview, and the phpMyAdmin entry page. The public catalogue API returned 150 routes, 358 stops, 2,672 route-stop links, 50 buses, and 150 route-level fare overview entries. The **150 API fare entries are not the raw `FARE` table row count**: the production database contains 27,247 `FARE` rows, covering all 27,147 expected active downstream stop pairs.
 
+### phpMyAdmin schema verification note
+
+When querying `information_schema` in phpMyAdmin, `DATABASE()` means whichever schema is currently selected in the SQL context. If the active context is `information_schema`, a query filtered with `TABLE_SCHEMA = DATABASE()` can return zero even though `fare_dispute_db` contains the project tables. Check the active context with SELECT DATABASE();, or avoid ambiguity by using the explicit project schema name:
+
+
+```sql
+SELECT COUNT(*) AS total_base_tables
+FROM information_schema.tables
+WHERE table_schema = 'fare_dispute_db'
+  AND table_type = 'BASE TABLE';
+
+SELECT TABLE_NAME, INDEX_NAME, COLUMN_NAME, NON_UNIQUE
+FROM information_schema.statistics
+WHERE table_schema = 'fare_dispute_db'
+  AND INDEX_NAME IN (
+    'idx_complaint_status',
+    'idx_complaint_passenger',
+    'idx_complaint_bus',
+    'idx_complaint_fare',
+    'idx_fare_lookup',
+    'idx_review_complaint'
+  )
+ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX;
+```
+
+The first query should return **10**. The canonical SQL defines the six named indexes listed in the second query, which should return their indexed columns when those indexes are present in the selected production database. The supplied phpMyAdmin output showed an empty result for a `DATABASE()`-filtered index query, so verify with the explicit schema filter before claiming the production index result. If the explicit query still returns no rows, investigate the live schema; **do not import the destructive canonical SQL into the existing production database**.
 ### Administrator and concurrent user access
 
 - Open the live Railway application and select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. GitHub Pages shows the read-only catalogue overview; authentication and all interactive features open on Railway.
 - Passenger registration requires a phone number, a matching confirmation password, and a password of 8 to 64 characters containing uppercase, lowercase, numeric and special characters. The accepted rules are shown beside the form. Eye/show-hide controls are available on both sign-in and sign-up password fields. Public passenger registration cannot create administrator accounts.
 - There is no shared/default administrator password. To create or reset an administrator on Railway, connect to the Fareline service with `railway ssh --project <project-id> --environment production --service <service-id>`, then run `php scripts/create-admin.php` from `/var/www/html`. The script prompts for the account name, email, required phone number, and password; do not put the password in Git or a command. Passenger sign-up also requires a phone number, enforced by both the form and API, and the user phone column is NOT NULL.
-- Separate users have independent login sessions and can use the app concurrently. The live Railway production database was verified on 11 December 2026 using exact SQL COUNT(*) queries: 21 accounts (1 Admin and 20 Passengers), 50 operators, 50 buses, 150 routes, 358 stops, 2,672 route-stop links, and 27,247 rows in the base `FARE` table. The complaint workflow is populated with eight clearly labelled synthetic demonstration cases (four Pending, two Under Review, one Resolved, and one Rejected), zero evidence photos, and four review-history rows. Every seeded complaint description and review remark says DEMO ONLY; these are not verified passenger reports. This live seed is distinct from the complete sample dataset produced by a fresh import of the canonical SQL file. Passenger emails ending in @gmail.com are demonstration login identifiers, not verified inboxes; sample phone numbers are not verified contact details.
+- Separate users have independent login sessions and can use the app concurrently. The live Railway production database was verified on 11 December 2026 using exact SQL COUNT(*) queries: 23 rows in the `USER` table (the role split should be checked live because new registrations can change it), 50 operators, 50 buses, 150 routes, 358 stops, 2,672 route-stop links, and 27,247 rows in the base `FARE` table. The complaint workflow is populated with eight clearly labelled synthetic demonstration cases (four Pending, two Under Review, one Resolved, and one Rejected), zero evidence photos, and four review-history rows. Every seeded complaint description and review remark says DEMO ONLY; these are not verified passenger reports. This live seed is distinct from the complete sample dataset produced by a fresh import of the canonical SQL file. Passenger emails ending in @gmail.com are demonstration login identifiers, not verified inboxes; sample phone numbers are not verified contact details.
 
 ### Run locally
 

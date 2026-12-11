@@ -120,7 +120,7 @@ Important implementation constraints:
 - BUS_OPERATOR.license_no is NOT NULL UNIQUE.
 - BUS.bus_number is NOT NULL UNIQUE.
 - USER.email is unique; the application normalizes emails and handles duplicate registration.
-- FARE stores the approved fare amount in FARE.approved_fare and includes effective dates.
+- FARE stores the approved amount and validity dates; a CHECK constraint rejects reversed dates, and database triggers prevent overlapping validity periods for the same route segment.
 - FARE insert/update triggers reject identical boarding and destination stops.
 - COMPLAINT_REVIEW records are append-only in the application; the after-insert trigger updates COMPLAINT.status.
 - Foreign keys preserve referential integrity and may reject deletion of records still referenced by other rows.

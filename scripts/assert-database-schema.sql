@@ -10,6 +10,18 @@ BEGIN
     DECLARE v_index_order_mismatches INT DEFAULT 0;
     DECLARE v_triggers INT DEFAULT 0;
     DECLARE v_checks INT DEFAULT 0;
+    DECLARE v_fare_date_check INT DEFAULT 0;
+    DECLARE v_overlap_candidate_count INT DEFAULT 0;
+    DECLARE v_overlap_test_fare_id INT DEFAULT 0;
+    DECLARE v_overlap_test_route_id INT DEFAULT 0;
+    DECLARE v_overlap_test_from INT DEFAULT 0;
+    DECLARE v_overlap_test_to INT DEFAULT 0;
+    DECLARE v_overlap_test_admin INT DEFAULT 0;
+    DECLARE v_overlap_test_start DATE;
+    DECLARE v_overlap_test_second_id INT DEFAULT 0;
+    DECLARE v_overlap_insert_rejected INT DEFAULT 0;
+    DECLARE v_overlap_update_rejected INT DEFAULT 0;
+    DECLARE v_invalid_period_rejected INT DEFAULT 0;
     DECLARE v_empty_tables INT DEFAULT 0;
     DECLARE v_bad_identifiers INT DEFAULT 0;
     DECLARE v_email_unique INT DEFAULT 0;
@@ -61,6 +73,9 @@ BEGIN
       FROM information_schema.triggers WHERE trigger_schema = DATABASE();
     SELECT COUNT(*) INTO v_checks
       FROM information_schema.check_constraints WHERE constraint_schema = DATABASE();
+    SELECT COUNT(*) INTO v_fare_date_check
+      FROM information_schema.check_constraints
+     WHERE constraint_schema = DATABASE() AND constraint_name = 'chk_fare_dates';
 
     SELECT COUNT(*) INTO v_empty_tables
       FROM (
@@ -146,8 +161,8 @@ BEGIN
     IF v_triggers <> 7 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Expected exactly 7 triggers';
     END IF;
-    IF v_checks <> 2 THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Expected the two MySQL-compatible CHECK constraints; distinct FARE stops are trigger-enforced';
+    IF v_checks <> 3 OR v_fare_date_check <> 1 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Expected three CHECK constraints, including chk_fare_dates';
     END IF;
     IF v_empty_tables <> 0 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Every approved table must contain sample data';
@@ -177,6 +192,87 @@ BEGIN
     IF v_distinct_update_rejected <> 1 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'FARE update trigger did not reject identical boarding and destination stops';
     END IF;
+
+    -- Select one isolated open-ended fare period so insert/update checks can
+    -- prove overlap rejection and allow a period beginning the following day.
+    SELECT COUNT(*) INTO v_overlap_candidate_count
+      FROM FARE f
+     WHERE f.effective_to IS NULL
+       AND (SELECT COUNT(*) FROM FARE f2
+             WHERE f2.route_id = f.route_id
+               AND f2.from_stop_id = f.from_stop_id
+               AND f2.to_stop_id = f.to_stop_id) = 1;
+    IF v_overlap_candidate_count = 0 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'No isolated open-ended fare period available for overlap tests';
+    END IF;
+
+    SELECT f.fare_id, f.route_id, f.from_stop_id, f.to_stop_id,
+           f.managed_by, f.effective_from
+      INTO v_overlap_test_fare_id, v_overlap_test_route_id, v_overlap_test_from,
+           v_overlap_test_to, v_overlap_test_admin, v_overlap_test_start
+      FROM FARE f
+     WHERE f.effective_to IS NULL
+       AND (SELECT COUNT(*) FROM FARE f2
+             WHERE f2.route_id = f.route_id
+               AND f2.from_stop_id = f.from_stop_id
+               AND f2.to_stop_id = f.to_stop_id) = 1
+     ORDER BY f.fare_id
+     LIMIT 1;
+
+    BEGIN
+      DECLARE CONTINUE HANDLER FOR SQLSTATE '45000'
+        SET v_overlap_insert_rejected = 1;
+      INSERT INTO FARE (route_id, from_stop_id, to_stop_id, approved_fare,
+                        effective_from, effective_to, managed_by)
+      VALUES (v_overlap_test_route_id, v_overlap_test_from, v_overlap_test_to,
+              1.00, DATE_ADD(v_overlap_test_start, INTERVAL 1 DAY), NULL,
+              v_overlap_test_admin);
+    END;
+    IF v_overlap_insert_rejected <> 1 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'FARE trigger did not reject an overlapping FARE insert';
+    END IF;
+
+    -- Make the existing period a one-day interval, then insert an adjacent
+    -- period that starts the next day. This is valid for inclusive date ranges.
+    UPDATE FARE SET effective_to = v_overlap_test_start
+     WHERE fare_id = v_overlap_test_fare_id;
+    INSERT INTO FARE (route_id, from_stop_id, to_stop_id, approved_fare,
+                      effective_from, effective_to, managed_by)
+    VALUES (v_overlap_test_route_id, v_overlap_test_from, v_overlap_test_to,
+            1.00, DATE_ADD(v_overlap_test_start, INTERVAL 1 DAY), NULL,
+            v_overlap_test_admin);
+    SET v_overlap_test_second_id = LAST_INSERT_ID();
+
+    BEGIN
+      DECLARE CONTINUE HANDLER FOR SQLSTATE '45000'
+        SET v_overlap_update_rejected = 1;
+      UPDATE FARE
+         SET effective_from = DATE_SUB(v_overlap_test_start, INTERVAL 1 DAY)
+       WHERE fare_id = v_overlap_test_second_id;
+    END;
+
+    DELETE FROM FARE WHERE fare_id = v_overlap_test_second_id;
+    UPDATE FARE SET effective_to = NULL WHERE fare_id = v_overlap_test_fare_id;
+
+    IF v_overlap_update_rejected <> 1 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'FARE trigger did not reject an overlapping FARE update';
+    END IF;
+
+    -- This reversed interval ends before the existing fare begins, so only
+    -- chk_fare_dates should reject it; the overlap guard is not the cause.
+    BEGIN
+      DECLARE CONTINUE HANDLER FOR SQLEXCEPTION
+        SET v_invalid_period_rejected = 1;
+      INSERT INTO FARE (route_id, from_stop_id, to_stop_id, approved_fare,
+                        effective_from, effective_to, managed_by)
+      VALUES (v_overlap_test_route_id, v_overlap_test_from, v_overlap_test_to,
+              1.00, DATE_SUB(v_overlap_test_start, INTERVAL 5 DAY),
+              DATE_SUB(v_overlap_test_start, INTERVAL 6 DAY), v_overlap_test_admin);
+    END;
+    IF v_invalid_period_rejected <> 1 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'chk_fare_dates did not reject an invalid FARE date range';
+    END IF;
+
     IF v_bad_identifiers <> 0 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'BUS_OPERATOR.license_no and BUS.bus_number must be populated';
     END IF;
@@ -201,4 +297,4 @@ DELIMITER ;
 CALL assert_fareline_submission();
 DROP PROCEDURE assert_fareline_submission;
 
-SELECT 'PASS: 10 tables, 13 foreign keys, 6 named indexes with canonical column order, 7 triggers, 4 views, 2 CHECK constraints, trigger-enforced distinct FARE stops, all tables seeded, USER.phone nullable, operator licences and bus numbers NOT NULL UNIQUE, and full active downstream fare coverage.' AS result;
+SELECT 'PASS: 10 tables, 13 foreign keys, 6 named indexes with canonical column order, 7 triggers, 4 views, 3 CHECK constraints including chk_fare_dates, distinct-stop and non-overlapping FARE trigger rules, adjacent fare periods, all tables seeded, USER.phone nullable, operator licences and bus numbers NOT NULL UNIQUE, and full active downstream fare coverage.' AS result;

@@ -86,6 +86,7 @@ CREATE TABLE ROUTE_STOP (
 ) ENGINE=InnoDB;
 
 -- 1.7 FARE: approved fare between boarding and destination stops on a route
+-- Effective-date endpoints are inclusive; ranges must be valid and must not overlap per route segment.
 CREATE TABLE FARE (
     fare_id         INT AUTO_INCREMENT,
     route_id        INT NOT NULL,
@@ -110,7 +111,8 @@ CREATE TABLE FARE (
     CONSTRAINT fk_fare_admin FOREIGN KEY (managed_by)
         REFERENCES `USER` (user_id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT chk_fare_amount CHECK (approved_fare >= 0)
+    CONSTRAINT chk_fare_amount CHECK (approved_fare >= 0),
+    CONSTRAINT chk_fare_dates CHECK (effective_to IS NULL OR effective_to >= effective_from)
 ) ENGINE=InnoDB;
 
 -- 1.8 COMPLAINT: passenger overcharge reports
@@ -191,6 +193,33 @@ CREATE TRIGGER trg_fare_bi
 BEFORE INSERT ON FARE
 FOR EACH ROW
 BEGIN
+    DECLARE v_locked_route_id INT;
+    DECLARE v_overlapping_fare_id INT DEFAULT NULL;
+
+    -- Serialize fare writes for the same route so concurrent inserts cannot
+    -- both pass the interval-overlap check using an outdated snapshot.
+    SELECT route_id INTO v_locked_route_id
+    FROM ROUTE
+    WHERE route_id = NEW.route_id
+    FOR UPDATE;
+
+    -- FOR UPDATE makes this a current read, even when the caller already has
+    -- an older REPEATABLE READ snapshot from earlier statements in its transaction.
+    SELECT existing_fare.fare_id INTO v_overlapping_fare_id
+    FROM FARE existing_fare
+    WHERE existing_fare.route_id = NEW.route_id
+      AND existing_fare.from_stop_id = NEW.from_stop_id
+      AND existing_fare.to_stop_id = NEW.to_stop_id
+      AND (NEW.effective_to IS NULL OR existing_fare.effective_from <= NEW.effective_to)
+      AND (existing_fare.effective_to IS NULL OR existing_fare.effective_to >= NEW.effective_from)
+    LIMIT 1
+    FOR UPDATE;
+
+    IF v_overlapping_fare_id IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Fare validity periods cannot overlap for the same route segment';
+    END IF;
+
     IF NEW.from_stop_id = NEW.to_stop_id THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Boarding stop and destination stop must be different';
@@ -218,6 +247,43 @@ CREATE TRIGGER trg_fare_bu
 BEFORE UPDATE ON FARE
 FOR EACH ROW
 BEGIN
+    DECLARE v_locked_route_id INT;
+    DECLARE v_overlapping_fare_id INT DEFAULT NULL;
+
+    -- Lock affected route rows in ascending ID order when a fare is moved
+    -- between routes; same-route writes share the same serialization lock.
+    IF OLD.route_id < NEW.route_id THEN
+        SELECT route_id INTO v_locked_route_id FROM ROUTE
+        WHERE route_id = OLD.route_id FOR UPDATE;
+        SELECT route_id INTO v_locked_route_id FROM ROUTE
+        WHERE route_id = NEW.route_id FOR UPDATE;
+    ELSEIF OLD.route_id > NEW.route_id THEN
+        SELECT route_id INTO v_locked_route_id FROM ROUTE
+        WHERE route_id = NEW.route_id FOR UPDATE;
+        SELECT route_id INTO v_locked_route_id FROM ROUTE
+        WHERE route_id = OLD.route_id FOR UPDATE;
+    ELSE
+        SELECT route_id INTO v_locked_route_id FROM ROUTE
+        WHERE route_id = NEW.route_id FOR UPDATE;
+    END IF;
+
+    -- FOR UPDATE is a current read and excludes the row being changed.
+    SELECT existing_fare.fare_id INTO v_overlapping_fare_id
+    FROM FARE existing_fare
+    WHERE existing_fare.fare_id <> OLD.fare_id
+      AND existing_fare.route_id = NEW.route_id
+      AND existing_fare.from_stop_id = NEW.from_stop_id
+      AND existing_fare.to_stop_id = NEW.to_stop_id
+      AND (NEW.effective_to IS NULL OR existing_fare.effective_from <= NEW.effective_to)
+      AND (existing_fare.effective_to IS NULL OR existing_fare.effective_to >= NEW.effective_from)
+    LIMIT 1
+    FOR UPDATE;
+
+    IF v_overlapping_fare_id IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Fare validity periods cannot overlap for the same route segment';
+    END IF;
+
     IF NEW.from_stop_id = NEW.to_stop_id THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Boarding stop and destination stop must be different';

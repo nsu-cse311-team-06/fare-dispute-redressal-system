@@ -357,8 +357,24 @@ function fareTable(items) {
     </tbody></table></div>`;
 }
 
+function passwordFieldMarkup({ id, name, label, autocomplete, minLength = 1 }) {
+  return `
+    <label class="field span-2">${label}
+      <div class="password-input-wrap">
+        <input id="${id}" name="${name}" type="password" minlength="${minLength}" maxlength="200" autocomplete="${autocomplete}" required>
+        <button class="password-toggle" type="button" data-action="toggle-password" data-target="${id}" aria-label="Show password" aria-pressed="false" title="Show password">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="password-toggle-label">Show</span>
+        </button>
+      </div>
+    </label>`;
+}
+
 function authPage() {
   const registering = state.authMode === "register";
+  const passwordGuidance = registering
+    ? '<p class="password-guidance span-2">Password requirements: <strong>10–200 characters</strong>. There is no required uppercase letter, number, or special symbol. Choose a password you can remember.</p>'
+    : "";
   return `
     <section class="panel auth-card">
       <p class="eyebrow eyebrow-dark">${registering ? "New passenger account" : "Welcome back"}</p>
@@ -368,14 +384,9 @@ function authPage() {
         ${registering ? `<label class="field span-2">Full name<input name="full_name" maxlength="100" autocomplete="name" required></label>` : ""}
         <label class="field span-2">Email address<input name="email" type="email" maxlength="100" autocomplete="email" required></label>
         ${registering ? `<label class="field span-2">Phone number <span class="required-indicator">Required</span><input name="phone" type="tel" inputmode="tel" maxlength="15" pattern="[+]?[0-9]{7,15}" autocomplete="tel" placeholder="e.g. 01712345678" aria-required="true" required><span class="form-hint">Required for every new passenger account. Enter 7–15 digits.</span></label>` : ""}
-        <label class="field span-2">Password
-          <div class="password-input-wrap">
-            <input id="authPassword" name="password" type="password" minlength="${registering ? "10" : "1"}" autocomplete="${registering ? "new-password" : "current-password"}" required>
-            <button class="password-toggle" type="button" data-action="toggle-password" data-target="authPassword" aria-label="Show password" aria-pressed="false">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
-          </div>
-        </label>
+        ${passwordGuidance}
+        ${passwordFieldMarkup({ id: "authPassword", name: "password", label: "Password", autocomplete: registering ? "new-password" : "current-password", minLength: registering ? 10 : 1 })}
+        ${registering ? passwordFieldMarkup({ id: "authConfirmPassword", name: "confirm_password", label: "Confirm password", autocomplete: "new-password", minLength: 10 }) : ""}
         <div class="form-actions auth-actions">
           <button class="button" type="submit">${registering ? "Create new account" : "Sign in"}</button>
           <button class="button button-light" type="button" data-action="auth-mode" data-mode="${registering ? "login" : "register"}">${registering ? "Back to sign in" : "Create new account"}</button>
@@ -770,10 +781,14 @@ document.addEventListener("click", async (event) => {
         const isHidden = passwordInput.type === "password";
         passwordInput.type = isHidden ? "text" : "password";
         button.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+        button.setAttribute("title", isHidden ? "Hide password" : "Show password");
         button.setAttribute("aria-pressed", String(isHidden));
-        button.innerHTML = isHidden
+        const toggleLabel = $(".password-toggle-label", button);
+        if (toggleLabel) toggleLabel.textContent = isHidden ? "Hide" : "Show";
+        button.innerHTML = (isHidden
           ? '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.1 3.8M6.2 6.2C3.5 8.1 2 12 2 12s3.6 7 10 7c1 0 1.9-.2 2.8-.5"/></svg>'
-          : '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+          : '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>') +
+          '<span class="password-toggle-label">' + (isHidden ? "Hide" : "Show") + '</span>';
       }
     } else if (action === "admin-tab") {
       state.adminTab = button.dataset.tab;
@@ -872,6 +887,15 @@ document.addEventListener("submit", async (event) => {
       $("#trackResult").innerHTML = `<p class="eyebrow eyebrow-dark">Your case</p>${reportStatus(result.item)}`;
     } else if (form.dataset.form === "auth") {
       const mode = form.dataset.mode;
+      if (mode === "register") {
+        const confirmation = form.elements.confirm_password;
+        confirmation.setCustomValidity(
+          form.elements.password.value === confirmation.value
+            ? ""
+            : "The passwords do not match.",
+        );
+        if (!confirmation.reportValidity()) return;
+      }
       const result = await request(`auth/${mode}`, { method: "POST", body: formObject(form) });
       state.user = result.user;
       state.csrfToken = result.csrfToken;
@@ -953,6 +977,19 @@ document.addEventListener("input", (event) => {
     event.target.closest(".panel").querySelectorAll("tbody tr").forEach((row) => {
       row.hidden = !row.dataset.searchable.toLowerCase().includes(query);
     });
+  }
+
+  const authForm = event.target.closest('form[data-form="auth"][data-mode="register"]');
+  if (authForm) {
+    const password = authForm.elements.password;
+    const confirmation = authForm.elements.confirm_password;
+    if (password && confirmation) {
+      confirmation.setCustomValidity(
+        confirmation.value && password.value !== confirmation.value
+          ? "The passwords do not match."
+          : "",
+      );
+    }
   }
 });
 

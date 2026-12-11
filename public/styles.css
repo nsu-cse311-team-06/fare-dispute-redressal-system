@@ -131,11 +131,15 @@ tbody tr:last-child td { border-bottom: 0; }
 .auth-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
 .auth-actions .button { width: 100%; min-height: 46px; padding: 10px 12px; }
 .required-indicator { margin-left: 5px; color: #a33b32; font-size: 10px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+.password-guidance { margin: -3px 0 0; padding: 11px 13px; border: 1px solid #dce9de; border-radius: 8px; color: #355b4e; background: #f1f7f1; font-size: 12px; line-height: 1.55; }
+.password-guidance strong { color: var(--green-dark); }
 .password-input-wrap { position: relative; display: flex; width: 100%; }
-.password-input-wrap input { width: 100%; padding-right: 48px; }
-.password-toggle { position: absolute; top: 50%; right: 7px; display: grid; width: 36px; height: 36px; place-items: center; padding: 0; border: 0; border-radius: 7px; color: #52635d; background: transparent; transform: translateY(-50%); }
-.password-toggle:hover { color: var(--green-dark); background: var(--mint); }
-.password-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.password-input-wrap input { width: 100%; padding-right: 94px; }
+.password-toggle { position: absolute; top: 50%; right: 6px; display: inline-flex; min-width: 78px; min-height: 34px; align-items: center; justify-content: center; gap: 5px; padding: 5px 8px; border: 1px solid #cbd9d1; border-radius: 7px; color: #244f43; background: #f7faf8; font-size: 11px; font-weight: 800; line-height: 1; transform: translateY(-50%); }
+.password-toggle:hover { border-color: #8eafa0; color: var(--green-dark); background: var(--mint); }
+.password-toggle:focus-visible { outline: 3px solid #a4c73e; outline-offset: 2px; }
+.password-toggle svg { flex: 0 0 auto; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.password-toggle-label { display: inline-block; }
 
 .status-step { display: flex; gap: 11px; align-items: center; margin: 8px 0; color: var(--ink-soft); font-size: 12px; }
 .step-dot { width: 9px; height: 9px; border-radius: 50%; background: #d9e3dd; }

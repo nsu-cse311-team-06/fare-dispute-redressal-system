@@ -32,8 +32,6 @@ def main() -> None:
         "The database could not be reached",
         "Unable to load",
         "GitHub Pages is a visual preview",
-        "Fareline_CSE311L_Team06_Viva_Guide",
-        "VIVA-DEMO-GUIDE",
         "Approved ERD",
         "Team 06",
         "__ROUTE_COUNT__",

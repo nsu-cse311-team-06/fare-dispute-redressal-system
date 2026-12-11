@@ -1,10 +1,10 @@
-# Fareline CSE311L Viva: Evidence and Live Data Flow
+# Fareline Project Implementation and Database Walkthrough
 
-This guide maps each viva requirement to the file, page, SQL, or live workflow that demonstrates it.
+This guide maps each project deliverable to the file, page, SQL, or live workflow that demonstrates it.
 
 ## 1. The five required deliverables
 
-| Viva item | Open this |
+| Project component | Open this |
 |---|---|
 | Project proposal | `docs/Project-Proposal.md` |
 | ERD and schema design | `docs/CSE311L_Team06_ERD_Schema_Design.pdf` |
@@ -15,7 +15,7 @@ This guide maps each viva requirement to the file, page, SQL, or live workflow t
 | Public project overview | [GitHub Pages](https://nsu-cse311-team-06.github.io/fare-dispute-redressal-system/) |
 | SQL practical | `scripts/lab-crud.sql` and `docs/LAB-PC-SQL-DEMO.md` |
 
-**Schema authority:** the ERD PDF is the original design submission; `fare_dispute_redressal.sql` is the approved implementation and sample-data source. The reconciliation document records intentional differences, including mandatory `USER.phone` and nullable unverified bus registration/operator licence values. Do not silently alter the canonical schema to reverse those decisions.
+**Schema authority:** the ERD PDF is the original design submission; `fare_dispute_redressal.sql` is the approved implementation and sample-data source. `USER.phone` is `NOT NULL` by application requirement. `BUS_OPERATOR.license_no` and `BUS.bus_number` both follow the ERD as `NOT NULL UNIQUE`; unavailable source identifiers use clearly marked unique `UNVERIFIED-*` placeholders rather than SQL `NULL`.
 
 The canonical design has ten permanent tables, thirteen foreign keys, six named project indexes, seven triggers, and four views. `ROUTE_STOP` is the ROUTE–STOP junction table and stores stop order.
 
@@ -137,6 +137,28 @@ After login:
 
 A root-level phpMyAdmin session can administer the database objects and rows directly: tables, views, indexes, triggers, and constraints. The Fareline Admin Desk is deliberately narrower and exposes the application-approved transport master-data workflows.
 
+### Creating an Admin account
+
+1. Register the intended person through Fareline's normal account form. This creates a Passenger row in the existing USER table and PHP hashes the password automatically.
+2. Sign in to Railway phpMyAdmin with the trusted MySQL database-administrator credentials and select the fare_dispute_db database.
+3. Run the following statement, replacing the email with the registered account's exact email:
+
+   ```sql
+   UPDATE `USER`
+   SET role = 'Admin'
+   WHERE LOWER(email) = LOWER('newadmin@example.com')
+     AND role = 'Passenger';
+
+   SELECT user_id, full_name, email, role
+   FROM `USER`
+   WHERE LOWER(email) = LOWER('newadmin@example.com');
+   ```
+
+4. Confirm that exactly the intended account is shown with role Admin. The user must sign out and sign in again so the application session reads the updated role.
+
+This operation changes only the existing USER.role value. It does not add a table, column, or third application role. Only a trusted MySQL database administrator should be allowed to run it. Do not change an account that owns active FARE.managed_by references to Passenger without first arranging a valid administrator to manage those fares.
+
+
 **Do not import `fare_dispute_redressal.sql` into the live production database as a routine update.** It is the clean-install schema and seed-data file and begins by recreating the database. Use it only for a disposable or intentionally rebuilt database after confirming that no records need to be preserved.
 
 ## 5. Live updates after database changes
@@ -145,7 +167,7 @@ The live Fareline UI refreshes route, ordered-stop, stop, fare, bus, complaint, 
 
 The GitHub Pages overview is read-only. Its browser requests the current route, stop, and fare rows from the production API on page load, re-checks while the page remains open, and does not publish or fall back to a checked-in catalogue snapshot. Its API CORS permission is limited to public GET requests for those catalogue resources from the project's GitHub Pages origin.
 
-## 6. Suggested viva demonstration order
+## 6. Suggested project walkthrough
 
 1. Open the proposal and ERD PDF, then show the reconciliation document and canonical SQL file.
 2. Open phpMyAdmin, select `fare_dispute_db`, and show the database tables, views, and sample rows.

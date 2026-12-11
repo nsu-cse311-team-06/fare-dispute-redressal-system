@@ -48,9 +48,8 @@ try {
         $data = request_data();
         $name = required_string($data, 'full_name', 100);
         $email = filter_var(trim(input_text($data['email'] ?? '', 'email')), FILTER_VALIDATE_EMAIL);
-        $phone = required_string($data, 'phone', 15);
-        $password = input_text($data['password'] ?? '', 'password');
-        $confirmPassword = input_text($data['confirm_password'] ?? '', 'confirm_password');
+        $phone = required_bd_phone($data);
+        $password = validated_password_pair($data);
         if ($email === false || mb_strlen($email) > 100) {
             throw new InvalidArgumentException('Enter a valid email address.');
         }
@@ -58,18 +57,6 @@ try {
         if (!preg_match('/^01[3-9][0-9]{8}$/', $phone)) {
             throw new InvalidArgumentException('Enter a valid 11-digit Bangladesh mobile number starting with 013 to 019.');
         }
-        $passwordLength = mb_strlen($password, 'UTF-8');
-        if ($passwordLength < 8 || $passwordLength > 64) {
-            throw new InvalidArgumentException('Password must be between 8 and 64 characters.');
-        }
-        if (!preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password)
-            || !preg_match('/[0-9]/', $password) || !preg_match('/[^A-Za-z0-9]/', $password)) {
-            throw new InvalidArgumentException('Use at least one uppercase letter, one lowercase letter, one number, and one special character.');
-        }
-        if ($confirmPassword === '' || !hash_equals($password, $confirmPassword)) {
-            throw new InvalidArgumentException('The password and confirmation do not match.');
-        }
-
         $pdo = database();
         $existingEmail = $pdo->prepare('SELECT user_id FROM `USER` WHERE email = ? LIMIT 1');
         $existingEmail->execute([$email]);
@@ -749,6 +736,7 @@ try {
         $fields = match ($resource) {
             'operators' => [
                 'operator_name' => required_string($data, 'operator_name', 100),
+                'license_no' => required_string($data, 'license_no', 50),
                 'contact_phone' => optional_string($data, 'contact_phone', 15),
                 'status' => input_text($data['status'] ?? 'Active', 'status'),
             ],
@@ -762,7 +750,7 @@ try {
                 'area' => optional_string($data, 'area', 100),
             ],
             'buses' => [
-                'bus_number' => optional_string($data, 'bus_number', 20),
+                'bus_number' => required_string($data, 'bus_number', 20),
                 'bus_type' => optional_string($data, 'bus_type', 30),
                 'operator_id' => positive_int($data['operator_id'] ?? null, 'operator_id'),
             ],

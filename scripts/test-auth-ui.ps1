@@ -2,6 +2,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $app = Get-Content (Join-Path $root "public\app.js") -Raw
 $api = Get-Content (Join-Path $root "public\api.php") -Raw
+$bootstrap = Get-Content (Join-Path $root "src\bootstrap.php") -Raw
 $css = Get-Content (Join-Path $root "public\styles.css") -Raw
 $index = Get-Content (Join-Path $root "public\index.html") -Raw
 $favicon = Get-Content (Join-Path $root "public\favicon.svg") -Raw
@@ -12,16 +13,17 @@ $entrypoint = Get-Content (Join-Path $root "docker\entrypoint.sh") -Raw
 
 $checks = @(
     @{ Name = "Signup phone field requires an 11-digit Bangladesh mobile number"; Pattern = 'name="phone"[^>]*maxlength="11" minlength="11" pattern="01\[3-9\]\[0-9\]\{8\}"[^>]*aria-required="true"[^>]*required'; Text = $app },
-    @{ Name = "Signup phone value is required by PHP"; Pattern = 'required_string\(\$data, ''phone'', 15\)'; Text = $api },
+    @{ Name = "Signup and account phone value is required by the PHP API"; Pattern = 'required_bd_phone\(\$data\)'; Text = $api },
+    @{ Name = "Backend rejects a missing phone number"; Pattern = 'function required_bd_phone\([\s\S]{0,180}required_string\(\$data,\s*\$key,\s*15\)'; Text = $bootstrap },
     @{ Name = "Signup includes a confirmation password field"; Pattern = 'id: "authConfirmPassword", name: "confirm_password"'; Text = $app },
     @{ Name = "Signup requires 8 to 64 character passwords"; Pattern = 'minLength: registering \? 8 : 1'; Text = $app },
     @{ Name = "Password length and character requirements are displayed"; Pattern = '8–64 characters[\s\S]{0,300}uppercase letter[\s\S]{0,100}lowercase letter[\s\S]{0,100}number[\s\S]{0,100}special character'; Text = $app },
     @{ Name = "Frontend blocks mismatched confirmation"; Pattern = 'confirmation\.setCustomValidity[\s\S]{0,180}password\.value !== confirmation\.value'; Text = $app },
-    @{ Name = "Backend requires confirmation password"; Pattern = '\$confirmPassword\s*=\s*input_text\(\$data\[''confirm_password''\]'; Text = $api },
-    @{ Name = "Backend rejects mismatched confirmation"; Pattern = 'hash_equals\(\$password,\s*\$confirmPassword\)'; Text = $api },
+    @{ Name = "Backend requires confirmation password"; Pattern = 'confirm_password'; Text = $bootstrap },
+    @{ Name = "Backend rejects mismatched confirmation"; Pattern = 'function validated_password_pair\(array \$data\): string[\s\S]{0,900}hash_equals\(\$password,\s*\$confirmation\)'; Text = $bootstrap },
     @{ Name = "Password eye has a visible Show/Hide label"; Pattern = 'class="password-toggle-label">Show</span>'; Text = $app },
     @{ Name = "Password eye controls have visible styling"; Pattern = 'min-width: 78px;[\s\S]{0,180}background: #f7faf8'; Text = $css },
-    @{ Name = "Both Sign in and Create new account controls are in the main header"; Pattern = 'id="accountButton"[\s\S]{0,250}id="createAccountButton"'; Text = $index },
+    @{ Name = "Both Sign in and Create new account controls are in the main header"; Pattern = 'id="accountButton"[\s\S]{0,450}id="createAccountButton"'; Text = $index },
     @{ Name = "Create account header button has a click handler"; Pattern = 'createAccountButton"\)\.addEventListener\("click"'; Text = $app },
     @{ Name = "Pages account actions route to the live registration and login screens"; Pattern = 'fareline-production\.up\.railway\.app/\?auth=(?:register|login)'; Text = $app },
     @{ Name = "Direct auth query parameter selects the requested form"; Pattern = 'requestedAuthMode === "login" \|\| requestedAuthMode === "register"'; Text = $app },

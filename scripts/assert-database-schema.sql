@@ -10,9 +10,10 @@ BEGIN
     DECLARE v_triggers INT DEFAULT 0;
     DECLARE v_checks INT DEFAULT 0;
     DECLARE v_empty_tables INT DEFAULT 0;
-    DECLARE v_bad_phones INT DEFAULT 0;
+    DECLARE v_bad_identifiers INT DEFAULT 0;
     DECLARE v_email_unique INT DEFAULT 0;
-    DECLARE v_nullable INT DEFAULT 0;
+    DECLARE v_identifier_unique INT DEFAULT 0;
+    DECLARE v_nullability_mismatches INT DEFAULT 0;
     DECLARE v_fare_columns INT DEFAULT 0;
     DECLARE v_missing_fares INT DEFAULT 0;
 
@@ -51,8 +52,11 @@ BEGIN
       ) AS seeded_tables
      WHERE n = 0;
 
-    SELECT COUNT(*) INTO v_bad_phones
-      FROM `USER` WHERE phone IS NULL OR TRIM(phone) = '';
+    SELECT
+        (SELECT COUNT(*) FROM `USER` WHERE phone IS NULL OR TRIM(phone) = '')
+        + (SELECT COUNT(*) FROM BUS_OPERATOR WHERE license_no IS NULL OR TRIM(license_no) = '')
+        + (SELECT COUNT(*) FROM BUS WHERE bus_number IS NULL OR TRIM(bus_number) = '')
+      INTO v_bad_identifiers;
 
     SELECT COUNT(*) INTO v_email_unique
       FROM information_schema.statistics
@@ -63,14 +67,25 @@ BEGIN
        AND column_name = 'email';
 
 
-    SELECT COUNT(*) INTO v_nullable
+    SELECT COUNT(*) INTO v_nullability_mismatches
       FROM information_schema.columns
      WHERE table_schema = DATABASE()
        AND (
-         (table_name = 'USER' AND column_name = 'phone' AND is_nullable = 'NO')
-         OR (table_name = 'BUS_OPERATOR' AND column_name = 'license_no' AND is_nullable = 'YES')
-         OR (table_name = 'BUS' AND column_name = 'bus_number' AND is_nullable = 'YES')
+         (table_name = 'USER' AND column_name = 'phone' AND is_nullable <> 'NO')
+         OR (table_name = 'BUS_OPERATOR' AND column_name = 'license_no' AND is_nullable <> 'NO')
+         OR (table_name = 'BUS' AND column_name = 'bus_number' AND is_nullable <> 'NO')
        );
+
+    SELECT
+        (SELECT COUNT(DISTINCT index_name)
+           FROM information_schema.statistics
+          WHERE table_schema = DATABASE() AND table_name = 'BUS_OPERATOR'
+            AND column_name = 'license_no' AND non_unique = 0)
+        + (SELECT COUNT(DISTINCT index_name)
+             FROM information_schema.statistics
+            WHERE table_schema = DATABASE() AND table_name = 'BUS'
+              AND column_name = 'bus_number' AND non_unique = 0)
+      INTO v_identifier_unique;
 
     SELECT COUNT(*) INTO v_fare_columns
       FROM information_schema.columns
@@ -104,20 +119,23 @@ BEGIN
     IF v_triggers <> 7 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Expected exactly 7 triggers';
     END IF;
-    IF v_checks <> 4 THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Expected the four declared CHECK constraints';
+    IF v_checks <> 3 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Expected the three CHECK constraints shown in the submitted ERD';
     END IF;
     IF v_empty_tables <> 0 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Every approved table must contain sample data';
     END IF;
-    IF v_bad_phones <> 0 THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'USER.phone sample values must be non-NULL and non-empty';
+    IF v_bad_identifiers <> 0 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'USER.phone, BUS_OPERATOR.license_no and BUS.bus_number must be populated';
     END IF;
     IF v_email_unique <> 1 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'USER.email must have a unique database constraint';
     END IF;
-    IF v_nullable <> 3 THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Phone, operator licence, or bus registration nullability differs from canonical SQL';
+    IF v_identifier_unique <> 2 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'BUS_OPERATOR.license_no and BUS.bus_number must each have a unique index';
+    END IF;
+    IF v_nullability_mismatches <> 0 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'USER.phone, BUS_OPERATOR.license_no and BUS.bus_number must all be NOT NULL';
     END IF;
     IF v_fare_columns <> 8 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'FARE must contain exactly the 8 canonical attributes';
@@ -131,4 +149,4 @@ DELIMITER ;
 CALL assert_fareline_submission();
 DROP PROCEDURE assert_fareline_submission;
 
-SELECT 'PASS: 10 tables, 13 foreign keys, 6 indexes, 7 triggers, 4 views, all tables seeded, required phone values, canonical nullability, and full active downstream fare coverage.' AS result;
+SELECT 'PASS: 10 tables, 13 foreign keys, 6 indexes, 7 triggers, 4 views, 3 ERD CHECK constraints, all tables seeded, USER.phone NOT NULL, operator licences and bus numbers NOT NULL UNIQUE, and full active downstream fare coverage.' AS result;

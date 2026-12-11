@@ -82,6 +82,21 @@ try {
         throw "An invalid Bangladesh mobile number was not rejected: HTTP $([int]$badPhoneResponse.StatusCode) $badPhoneText"
     }
     Write-Host "PASS  PHP API rejects an invalid Bangladesh mobile number (HTTP 422)" -ForegroundColor Green
+
+    $missingPhonePayload = @{
+        full_name = "Fareline Auth Validation"
+        email = "auth-missing-phone@example.invalid"
+        password = "CorrectHorse9!"
+        confirm_password = "CorrectHorse9!"
+    }
+    $missingPhoneBody = ConvertTo-Json -InputObject $missingPhonePayload -Compress
+    $missingPhoneContent = New-Object System.Net.Http.StringContent($missingPhoneBody, [System.Text.Encoding]::UTF8, "application/json")
+    $missingPhoneResponse = $client.PostAsync("$base/api.php?path=auth/register", $missingPhoneContent).GetAwaiter().GetResult()
+    $missingPhoneText = $missingPhoneResponse.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    if ([int]$missingPhoneResponse.StatusCode -ne 422 -or $missingPhoneText -notmatch "phone is required") {
+        throw "A missing phone number was not rejected: HTTP $([int]$missingPhoneResponse.StatusCode) $missingPhoneText"
+    }
+    Write-Host "PASS  PHP API rejects a missing phone number (HTTP 422)" -ForegroundColor Green
     Write-Host "AUTH_API_TESTS=PASS" -ForegroundColor Green
 }
 finally {

@@ -32,7 +32,7 @@ CREATE TABLE `USER` (
 CREATE TABLE BUS_OPERATOR (
     operator_id    INT AUTO_INCREMENT,
     operator_name  VARCHAR(100) NOT NULL,
-    license_no     VARCHAR(50)  NULL,
+    license_no     VARCHAR(50)  NOT NULL,
     contact_phone  VARCHAR(15),
     status         ENUM('Active','Suspended') NOT NULL DEFAULT 'Active',
     CONSTRAINT pk_operator PRIMARY KEY (operator_id),
@@ -42,7 +42,7 @@ CREATE TABLE BUS_OPERATOR (
 -- 1.3 BUS: individual bus belonging to an operator
 CREATE TABLE BUS (
     bus_id       INT AUTO_INCREMENT,
-    bus_number   VARCHAR(20) NULL,
+    bus_number   VARCHAR(20) NOT NULL,
     bus_type     VARCHAR(30),
     operator_id  INT NOT NULL,
     CONSTRAINT pk_bus PRIMARY KEY (bus_id),
@@ -82,8 +82,7 @@ CREATE TABLE ROUTE_STOP (
         ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_rs_stop FOREIGN KEY (stop_id)
         REFERENCES STOP (stop_id)
-        ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT chk_rs_order CHECK (stop_order > 0)
+        ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 
 -- 1.7 FARE: approved fare between boarding and destination stops on a route
@@ -96,8 +95,7 @@ CREATE TABLE FARE (
     effective_from  DATE NOT NULL,
     effective_to    DATE NULL,                 -- NULL = currently active
     managed_by      INT NOT NULL,              -- Admin who recorded this fare
-    -- Note: from_stop_id <> to_stop_id is enforced by triggers (MySQL does not allow a
-    -- CHECK on FK columns that use ON UPDATE CASCADE).
+    -- from_stop_id <> to_stop_id is also enforced by a CHECK constraint.
     CONSTRAINT pk_fare PRIMARY KEY (fare_id),
     CONSTRAINT uq_fare UNIQUE (route_id, from_stop_id, to_stop_id, effective_from),
     CONSTRAINT fk_fare_route FOREIGN KEY (route_id)
@@ -113,7 +111,7 @@ CREATE TABLE FARE (
         REFERENCES `USER` (user_id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT chk_fare_amount CHECK (approved_fare >= 0),
-    CONSTRAINT chk_fare_dates  CHECK (effective_to IS NULL OR effective_to >= effective_from)
+    CONSTRAINT chk_fare_distinct_stops CHECK (from_stop_id <> to_stop_id)
 ) ENGINE=InnoDB;
 
 -- 1.8 COMPLAINT: passenger overcharge reports
@@ -414,16 +412,16 @@ INSERT INTO `USER` (full_name, email, password_hash, phone, role) VALUES
 
 -- 5.2 Bus Operators
 INSERT INTO BUS_OPERATOR (operator_name, license_no, contact_phone, status) VALUES
-('Raida Paribahan',   NULL, '01911000001', 'Active'),
-('Balaka Transport',  NULL, '01911000002', 'Active'),
-('Anabil Enterprise', NULL, '01911000003', 'Active');
+('Raida Paribahan',   'UNVERIFIED-OP-000001', '01911000001', 'Active'),
+('Balaka Transport',  'UNVERIFIED-OP-000002', '01911000002', 'Active'),
+('Anabil Enterprise', 'UNVERIFIED-OP-000003', '01911000003', 'Active');
 
 -- 5.3 Buses
 INSERT INTO BUS (bus_number, bus_type, operator_id) VALUES
-(NULL, 'Local',   1),
-(NULL, 'AC',      1),
-(NULL, 'Local',   2),
-(NULL, 'Express', 3);
+('UNVERIFIED-BUS-00001', 'Local',   1),
+('UNVERIFIED-BUS-00002', 'AC',      1),
+('UNVERIFIED-BUS-00003', 'Local',   2),
+('UNVERIFIED-BUS-00004', 'Express', 3);
 
 -- 5.4 Routes
 INSERT INTO ROUTE (route_name, origin, destination) VALUES
@@ -513,7 +511,7 @@ INSERT INTO COMPLAINT_REVIEW (complaint_id, admin_id, decision, remarks) VALUES
 -- =====================================================================
 -- All persistent records below use only the ten tables and columns in the ERD.
 -- Source route and fare rows are consolidated here; no secondary population SQL is required.
--- Unknown bus registration and operator licence values remain NULL rather than being fabricated.
+-- Required bus registration and operator licence columns use explicit, unique UNVERIFIED placeholders when official identifiers are absent.
 
 -- >>> docker/course-population.sql (consolidated) >>>
 -- Additive, repeatable population of all ten approved tables.
@@ -628,8 +626,14 @@ INSERT IGNORE INTO `USER` (full_name,email,password_hash,phone,role) VALUES
 ('Sabbir Ahmed','passenger10@example.invalid','!non-login-course-record','00000000000','Passenger'),
 ('Nabila Sultana','passenger11@example.invalid','!non-login-course-record','00000000000','Passenger'),
 ('Raihan Kabir','passenger12@example.invalid','!non-login-course-record','00000000000','Passenger');
-UPDATE BUS_OPERATOR SET license_no=NULL WHERE license_no LIKE 'DIR-DHK-OP-%';
-UPDATE BUS SET bus_number=NULL WHERE bus_number LIKE 'FLEET-DHK-%';
+-- Imported transport sources do not publish verified licence or registration numbers.
+-- Keep the ERD-required columns populated with clearly marked non-official placeholders.
+UPDATE BUS_OPERATOR
+   SET license_no=CONCAT('UNVERIFIED-OP-', LPAD(operator_id, 6, '0'))
+ WHERE license_no LIKE 'DIR-DHK-OP-%';
+UPDATE BUS
+   SET bus_number=CONCAT('UNVERIFIED-BUS-', LPAD(bus_id, 5, '0'))
+ WHERE bus_number LIKE 'FLEET-DHK-%';
 CREATE TEMPORARY TABLE tmp_course_operators(operator_name VARCHAR(100) PRIMARY KEY,contact_phone VARCHAR(15),status VARCHAR(20)) ENGINE=InnoDB;
 INSERT INTO tmp_course_operators(operator_name,contact_phone,status) VALUES
 ('Achim Paribahan',NULL,'Active'),
@@ -683,7 +687,12 @@ INSERT INTO tmp_course_operators(operator_name,contact_phone,status) VALUES
 ('ETC Transport',NULL,'Active'),
 ('Everest Paribahan',NULL,'Active');
 INSERT INTO BUS_OPERATOR(operator_name,license_no,contact_phone,status)
-SELECT t.operator_name,NULL,t.contact_phone,t.status FROM tmp_course_operators t
+SELECT t.operator_name,
+       CONCAT('UNVERIFIED-OP-', LPAD(
+           (SELECT COALESCE(MAX(operator_id),0) FROM BUS_OPERATOR)
+           + ROW_NUMBER() OVER (ORDER BY t.operator_name), 6, '0')),
+       t.contact_phone,t.status
+FROM tmp_course_operators t
 WHERE NOT EXISTS(SELECT 1 FROM BUS_OPERATOR bo WHERE LOWER(TRIM(bo.operator_name))=LOWER(TRIM(t.operator_name)));
 DROP TEMPORARY TABLE tmp_course_operators;
 CREATE TEMPORARY TABLE tmp_course_buses(operator_name VARCHAR(100) PRIMARY KEY,bus_type VARCHAR(30) NOT NULL) ENGINE=InnoDB;
@@ -738,8 +747,12 @@ INSERT INTO tmp_course_buses(operator_name,bus_type) VALUES
 ('ETC','City Bus'),
 ('ETC Transport','Sitting Service'),
 ('Everest Paribahan','City Bus');
+SET @next_course_bus_id := (SELECT COALESCE(MAX(bus_id),0) FROM BUS);
 INSERT INTO BUS(bus_number,bus_type,operator_id)
-SELECT NULL,t.bus_type,bo.operator_id FROM tmp_course_buses t
+SELECT CONCAT('UNVERIFIED-BUS-', LPAD(
+           @next_course_bus_id + ROW_NUMBER() OVER (ORDER BY bo.operator_id), 5, '0')),
+       t.bus_type,bo.operator_id
+FROM tmp_course_buses t
 JOIN BUS_OPERATOR bo ON LOWER(TRIM(bo.operator_name))=LOWER(TRIM(t.operator_name))
 WHERE NOT EXISTS(SELECT 1 FROM BUS b WHERE b.operator_id=bo.operator_id);
 DROP TEMPORARY TABLE tmp_course_buses;

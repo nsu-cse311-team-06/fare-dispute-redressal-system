@@ -95,6 +95,35 @@ function require_admin(): array
     return $user;
 }
 
+function required_bd_phone(array $data, string $key = 'phone'): string
+{
+    $phone = required_string($data, $key, 15);
+    if (!preg_match('/^01[3-9][0-9]{8}$/', $phone)) {
+        throw new InvalidArgumentException('Enter a valid 11-digit Bangladesh mobile number starting with 013 to 019.');
+    }
+
+    return $phone;
+}
+
+function validated_password_pair(array $data): string
+{
+    $password = input_text($data['password'] ?? '', 'password');
+    $length = mb_strlen($password, 'UTF-8');
+    if ($length < 8 || $length > 64) {
+        throw new InvalidArgumentException('Password must be between 8 and 64 characters.');
+    }
+    if (!preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password)
+        || !preg_match('/[0-9]/', $password) || !preg_match('/[^A-Za-z0-9]/', $password)) {
+        throw new InvalidArgumentException('Use at least one uppercase letter, one lowercase letter, one number, and one special character.');
+    }
+    $confirmation = input_text($data['confirm_password'] ?? '', 'confirm_password');
+    if ($confirmation === '' || !hash_equals($password, $confirmation)) {
+        throw new InvalidArgumentException('The password and confirmation do not match.');
+    }
+
+    return $password;
+}
+
 function require_csrf(): void
 {
     $expected = $_SESSION['csrf_token'] ?? '';

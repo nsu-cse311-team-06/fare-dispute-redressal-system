@@ -87,7 +87,7 @@ The first query should return **10**. The canonical SQL defines the six named in
 
 - Open the live Railway application and select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. GitHub Pages shows the read-only catalogue overview; authentication and all interactive features open on Railway.
 - Passenger registration requires a phone number, a matching confirmation password, and a password of 8 to 64 characters containing uppercase, lowercase, numeric and special characters. The accepted rules are shown beside the form. Eye/show-hide controls are available on both sign-in and sign-up password fields. Public passenger registration cannot create administrator accounts.
-- There is no shared/default administrator password. To create or reset an administrator on Railway, connect to the Fareline service with `railway ssh --project <project-id> --environment production --service <service-id>`, then run `php scripts/create-admin.php` from `/var/www/html`. The script prompts for the account name, email, required phone number, and password; do not put the password in Git or a command. Passenger sign-up also requires a phone number, enforced by both the form and API, and the user phone column is NOT NULL.
+- To create an Admin account, first register the person through Fareline's normal sign-up form. A trusted MySQL database administrator then opens Railway phpMyAdmin, selects `fare_dispute_db`, and changes that account's existing `USER.role` from `Passenger` to `Admin` with a targeted UPDATE by email. Verify the account with SELECT, then have the new Admin sign out and sign in again. This uses the existing schema and PHP-hashed password; public registration cannot assign the Admin role. Do not promote an account that has already filed passenger complaints unless that role change is intentional.
 - Separate users have independent login sessions and can use the app concurrently. A read-only SQL audit of the live Railway database on 12 December 2026 returned exact counts: 24 `USER` rows (1 Admin, 23 Passengers), 50 operators, 50 buses, 150 routes, 358 stops, 2,672 route-stop links, 27,247 `FARE` rows, 9 complaints, 0 evidence photos, and 5 review-history rows. Complaint statuses were 4 Pending, 3 Under Review, 1 Resolved, and 1 Rejected. All 24 users have non-NULL, non-blank phone values; case-insensitive duplicate email groups: 0. All 27,147 active downstream fare pairs are covered; missing pairs: 0. These are live counts at the audit time and can change with new registrations, complaints, and reviews. The eight original seeded complaint narratives and four original review remarks are labelled DEMO ONLY and are not verified passenger allegations. The additional case and review were added later as separate live test records and should not be presented as verified public allegations. This live database is distinct from the complete sample dataset produced by a fresh import of the canonical SQL file. Passenger emails ending in @gmail.com are demonstration login identifiers, not verified inboxes; sample phone numbers are not verified contact details.
 
 ### Run locally
@@ -102,13 +102,7 @@ The first query should return **10**. The canonical SQL defines the six named in
    ```
 
    Open [http://127.0.0.1:8000](http://127.0.0.1:8000). If MySQL uses another port or credentials, set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` in the same PowerShell window before starting PHP. Defaults are `127.0.0.1:3306`, database `fare_dispute_db`, user `root`, and an empty password.
-4. Create a passenger account on the site. Every required field is labelled. Passenger registration requires an 11-digit Bangladesh mobile number beginning 013–019 and a confirmed password of 8–64 characters with an uppercase letter, a lowercase letter, a number, and a special character; the browser and PHP API enforce the same rules. To create or promote an administrator, open a second PowerShell window in the repository directory and run:
-
-   ```powershell
-   & "C:\xampp\php\php.exe" scripts/create-admin.php
-   ```
-
-   The command prompts for the administrator's name, email, and password. If MySQL uses non-default credentials, set the same `DB_*` environment variables in that window first.
+4. Create a passenger account on the site. Every required field is labelled. Passenger registration requires an 11-digit Bangladesh mobile number beginning 013–019 and a confirmed password of 8–64 characters with an uppercase letter, a lowercase letter, a number, and a special character; the browser and PHP API enforce the same rules. To grant Admin access in a local database, open phpMyAdmin, select `fare_dispute_db`, and run a targeted UPDATE on `USER.role` for the registered email. Verify the role with SELECT, then sign out and sign back in. The same procedure is documented in [docs/PROJECT-IMPLEMENTATION-GUIDE.md](docs/PROJECT-IMPLEMENTATION-GUIDE.md).
 5. Test passenger sign-up, fare lookup, complaint create/edit/delete, evidence upload, and tracking. Sign in as an administrator to test review history, status synchronization, analytics, and master-data CRUD.
 
 Uploaded evidence is kept outside the public web directory and only the complaint owner or an administrator can view or remove it. The sample SQL users contain placeholder password hashes and cannot be used to sign in until an administrator account is set up. All persistent CRUD operations are implemented as prepared SQL statements in the PHP backend; JSON is only the HTTP request/response transport between the browser and PHP, not the database storage or query language.
@@ -143,7 +137,7 @@ A fresh import of the canonical SQL creates the complete course dataset: **151 r
 - **Distance sources:** Public route-distance information and ordered stop sequences are used while preparing the fare amounts. Distances are not stored as extra FARE columns; the final amount is stored in the ERD attribute `FARE.approved_fare`.
 - **Fare calculation used for the route schedule:** `max(Tk 10.00, route distance in km * Tk 2.70)`. The Dhaka city-bus rate and minimum fare follow the BRTA gazette effective 22 September 2026 ([official gazette](https://www.dpp.gov.bd/upload_file/gazettes/63325_53823.pdf)). The resulting amount is stored in `approved_fare`; the application reads the stored fare record.
 - **Complete coverage:** every route has a fare row for every downstream boarding/destination stop pair, not only the full route. The passenger calculator reads the selected route and stop pair from `FARE.approved_fare`; the route overview shows the first-to-last stop fare.
-- **No fabricated identifiers:** route names preserve the published service labels and terminal points. No synthetic route codes or placeholder fleet numbers are generated. `route_id`, `bus_id`, and other primary keys remain internal database keys only. Operator licence numbers and vehicle registration numbers are left `NULL` until verified source values exist; neither passengers nor administrators see placeholder references.
+- **Identifier transparency:** route names preserve the published service labels and terminal points; no synthetic route codes are generated. `route_id`, `bus_id`, and other primary keys remain internal database keys only. Because the ERD requires operator licences and bus numbers to be `NOT NULL UNIQUE`, missing source values use clearly labelled, unique `UNVERIFIED-OP-*` and `UNVERIFIED-BUS-*` placeholders. They are not official identifiers and are not displayed as verified values to passengers.
 - **Schema consistency:** the FARE table uses the attributes in the submitted ERD. No `fare_basis`, `distance_km`, or `rate_per_km` columns are added.
 - **Course data:** eighteen user accounts, twenty-four linked course complaint scenarios, thirteen evidence records, and eighteen review records exercise the complaint workflow. They are course fixtures, not actual passenger reports.
 - **Single SQL import:** `fare_dispute_redressal.sql` contains the schema and all population data. `scripts/import-database.ps1` imports that file and then runs `scripts/test-crud-all-tables.sql` as a rolled-back test only. `scripts/verify-all-tables.sql` checks row counts and relationships.
@@ -159,10 +153,10 @@ Open the project proposal, submitted ERD, and implementation-level schema reconc
 - **[Project Proposal](docs/Project-Proposal.md)**
 - **[Submitted ERD & Schema Design (PDF)](docs/CSE311L_Team06_ERD_Schema_Design.pdf)**
 - **[ERD and implementation-schema reconciliation](docs/ERD-IMPLEMENTATION-RECONCILIATION.md)**
-- **[CSE311L viva: database evidence, SQL queries, and live data flow](docs/VIVA-DATABASE-WALKTHROUGH.md)**
+- **[Project implementation and database walkthrough](docs/PROJECT-IMPLEMENTATION-GUIDE.md)**
 - 🩺 **[Railway runtime and storage validation](docs/RAILWAY-RUNTIME-VALIDATION.md)**
 
-The submitted PDF records the original ERD. The implementation reconciliation note records the intentional differences between that design notation and the authoritative canonical SQL, including required USER.phone, nullable unverified bus/operator identifiers, timestamp nullability, fare validation, and trigger-generated tracking numbers.
+The submitted PDF records the original ERD. The implementation reconciliation note records the intentional differences between that design notation and the authoritative canonical SQL, including required USER.phone, ERD-aligned NOT NULL UNIQUE operator/bus identifiers (with clearly marked UNVERIFIED placeholders where source identifiers are unavailable), timestamp nullability, fare validation, and trigger-generated tracking numbers.
 
 ---
 
@@ -301,8 +295,8 @@ COMPLAINT        1 ──── N COMPLAINT_REVIEW
 | Table | Primary Key | Foreign Keys & Relationships | Key Constraints & Rules | Purpose |
 |---|---|---|---|---|
 | `USER` | `user_id` | *None* | `email` (UNIQUE), `phone VARCHAR(15) NOT NULL`, `role` (`Passenger`, `Admin`) | Stores passengers and administrators. |
-| `BUS_OPERATOR` | `operator_id` | *None* | `license_no` (UNIQUE, nullable until verified), `status` (`Active`, `Suspended`) | Stores transport operators; verified licence numbers can be added when published. |
-| `BUS` | `bus_id` | `operator_id` $\rightarrow$ `BUS_OPERATOR` | `bus_number` (UNIQUE, nullable until verified), `ON DELETE RESTRICT` | Stores bus records and their operators; verified registration numbers can be added when published. |
+| `BUS_OPERATOR` | `operator_id` | *None* | `license_no VARCHAR(50) NOT NULL UNIQUE`, `status` (`Active`, `Suspended`) | Stores transport operators; a unique `UNVERIFIED-OP-*` value is used when the source does not publish an official licence number. |
+| `BUS` | `bus_id` | `operator_id` $\rightarrow$ `BUS_OPERATOR` | `bus_number VARCHAR(20) NOT NULL UNIQUE`, `ON DELETE RESTRICT` | Stores bus records and their operators; a unique `UNVERIFIED-BUS-*` value is used when the source does not publish a verified registration. |
 | `ROUTE` | `route_id` | *None* | `route_name` (UNIQUE) | Stores route names, origins, and destinations. |
 | `STOP` | `stop_id` | *None* | `stop_name` (NOT NULL) | Stores reusable bus stops. |
 | `ROUTE_STOP` | `route_id, stop_id` | `route_id` $\rightarrow$ `ROUTE`<br>`stop_id` $\rightarrow$ `STOP` | Composite PK, `UNIQUE(route_id, stop_order)`, `CHECK(stop_order > 0)`, `ON DELETE CASCADE` on route; `ON DELETE RESTRICT` on stop | Resolves route-stop M:N mapping and stores stop order. |
@@ -393,7 +387,7 @@ powershell -ExecutionPolicy Bypass -File scripts/import-database.ps1
 
 The helper executes SQL directly through mysql.exe, refuses to overwrite an existing database by default, runs transactional INSERT/SELECT/UPDATE/DELETE tests against all ten tables, and then asserts the 10-table schema, 13 foreign keys, 6 named indexes, 7 triggers, 4 views, sample rows in every table, mandatory phone values, and full active downstream fare coverage. If MySQL uses port 3307, add -Port 3307. The GitHub Actions database workflow independently repeats the clean import in MySQL 8.4.
 
-Only after making a backup, use -Force if you intentionally want to recreate an existing database. The original SQL begins with DROP DATABASE IF EXISTS; never run it against a database containing records you need to keep. The canonical SQL stores unpublished bus registrations and operator licence numbers as NULL, consistent with the approved nullable-column decisions. Synthetic non-login fixture accounts use a reserved all-zero phone placeholder so every seeded USER row satisfies USER.phone NOT NULL.
+Only after making a backup, use -Force if you intentionally want to recreate an existing database. The original SQL begins with DROP DATABASE IF EXISTS; never run it against a database containing records you need to keep. The canonical SQL enforces `BUS_OPERATOR.license_no` and `BUS.bus_number` as NOT NULL UNIQUE. Where source data does not publish official values, the seed uses clearly marked unique `UNVERIFIED-OP-*` and `UNVERIFIED-BUS-*` placeholders, not NULL. Synthetic non-login fixture accounts use a reserved all-zero phone placeholder so every seeded USER row satisfies USER.phone NOT NULL.
 
 ### Manual SQL import (advanced)
 
@@ -435,11 +429,11 @@ After importing `fare_dispute_redressal.sql`, the expected data counts are:
 - 151 populated route records
 - 359 distinct stop labels
 - 2,676 ordered route-stop links
-- 53 operator/service records and 54 bus records; unpublished licence and registration values remain `NULL` rather than using fabricated references
+- 53 operator/service records and 54 bus records; every operator licence and bus number is populated and unique, using `UNVERIFIED-*` placeholders only where a published identifier is unavailable
 - 27,152 active downstream route-stop pairs
 - 18 user accounts, 24 linked complaint scenarios, 13 evidence records, and 18 administrator reviews
 
-The passenger identities, complaint narratives, and ticket-style evidence are generated course scenarios. No route-listing codes, placeholder fleet numbers, or placeholder licence references are shown to passengers or administrators. The current fare schedule covers every downstream stop pair on all 151 routes. Fare amounts are prepared from the route data and city-bus tariff, then stored in `FARE.approved_fare`; the UI displays the stored amount instead of recalculating distance.
+The passenger identities, complaint narratives, and ticket-style evidence are generated course scenarios. Unverified operator and bus identifiers are clearly marked as `UNVERIFIED`; they are never represented as official registrations or licences. The current fare schedule covers every downstream stop pair on all 151 routes. Fare amounts are prepared from the route data and city-bus tariff, then stored in `FARE.approved_fare`; the UI displays the stored amount instead of recalculating distance.
 
 ### 📋 Expected Object Counts
 
@@ -563,7 +557,7 @@ Do not re-import the entire SQL file to test one statement because the script re
 
 The canonical SQL includes the original ERD starter fixtures and the populated course dataset. Do not present starter fixtures as verified transport records. Use `scripts/import-database.ps1` for a clean local setup. Railway imports the same file only when the database is absent or empty; it preserves a complete database and stops if the live schema differs. There are no secondary schema or population migrations.
 
-The course population distinguishes sourced transport records from generated project records. Operator names and route corridors come from public directories and BRTA fare-chart data. The SQL stores fare amounts in `FARE.approved_fare`; it does not add distance or rate columns to the submitted FARE schema. Passenger accounts, complaint narratives, evidence images, and review decisions are course scenarios, not actual passenger submissions. The source datasets do not publish operator licence numbers or individual bus registration numbers, so those fields are left NULL rather than fabricated.
+The course population distinguishes sourced transport records from generated project records. Operator names and route corridors come from public directories and BRTA fare-chart data. The SQL stores fare amounts in `FARE.approved_fare`; it does not add distance or rate columns to the submitted FARE schema. Passenger accounts, complaint narratives, evidence images, and review decisions are course scenarios, not actual passenger submissions. The source datasets do not consistently publish operator licence numbers or individual bus registration numbers, so the ERD-required `NOT NULL UNIQUE` columns use clearly marked unique `UNVERIFIED-OP-*` and `UNVERIFIED-BUS-*` placeholders where needed; these values are not claimed to be official identifiers.
 ---
 
 ## 📂 Repository Files
@@ -572,14 +566,15 @@ The course population distinguishes sourced transport records from generated pro
 fare-dispute-redressal-system/
 ├── README.md
 ├── fare_dispute_redressal.sql
-├── public/                 # Responsive UI and PHP API endpoint
-├── src/                    # Database/session helpers
-├── scripts/                # SQL import helper and local administrator setup
-├── docker/                 # Container startup configuration
-├── storage/uploads/        # Private complaint evidence (not committed)
-├── .github/workflows/      # GitHub Pages static UI preview
-└── docs/
-    └── CSE311L_Team06_ERD_Schema_Design.pdf
+├── public/                  # PHP API, responsive UI, and health endpoints
+├── src/                     # PDO connection, session, and validation helpers
+├── data/                    # External transport source datasets
+├── pages-preview/           # Static GitHub Pages presentation
+├── scripts/                 # Database import, SQL checks, data preparation, and tests
+├── docker/                  # Apache/PHP container configuration
+├── storage/uploads/         # Runtime complaint evidence (not committed)
+├── .github/workflows/       # Database, runtime, and Pages validation
+└── docs/                    # Proposal, submitted ERD, schema notes, and implementation guide
 ```
 
 ---

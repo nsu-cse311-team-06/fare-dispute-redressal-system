@@ -41,13 +41,13 @@ A clean import of the current canonical SQL is expected to populate all ten perm
 
 Synthetic non-login accounts in the seed data use `@example.invalid` email addresses, a disabled password marker, and the reserved all-zero phone placeholder. They are fixtures, not passenger contact records, and must not be used to sign in. Production passenger accounts are separately seeded with populated phone values.
 
-## Current live Railway production data — verified 11 December 2026
+## Historical live Railway production snapshot — verified 11 December 2026
 
-These counts are exact SQL `COUNT(*)` results from the deployed production database, not dashboard estimates.
+The table below records a dated production snapshot, not guaranteed current counts. Production data changes when users register, submit complaints, or administrators add reviews. Do not present these historical figures as the current live totals; run SQL `COUNT(*)` against the production database immediately before a demonstration if exact current counts are needed.
 
-| Table | Exact live rows |
+| Table | Rows in 11 Dec snapshot |
 |---|---:|
-| USER | 21 |
+| USER | 23 |
 | BUS_OPERATOR | 50 |
 | BUS | 50 |
 | ROUTE | 150 |
@@ -58,9 +58,13 @@ These counts are exact SQL `COUNT(*)` results from the deployed production datab
 | COMPLAINT_PHOTO | 0 |
 | COMPLAINT_REVIEW | 4 |
 
-The live database contains one administrator and twenty passengers. All phone values are populated; duplicate email count is zero. All fare rows are managed by the current administrator. Active fare coverage is 27,147 of 27,147 expected downstream route-stop pairs.
+At the 11 December snapshot, the database contained one administrator and twenty-two passengers. All phone values were populated; duplicate email count was zero. All fare rows were managed by the administrator. Active fare coverage was 27,147 of 27,147 expected downstream route-stop pairs.
 
-The eight production complaint records are synthetic demonstration cases spanning Pending, Under Review, Resolved, and Rejected. Their descriptions and review remarks are marked `DEMO ONLY`; they are not verified passenger allegations. There are currently no production complaint-photo rows. Production counts differ from a clean import of the larger canonical sample dataset and should be demonstrated as separate environments.
+At that snapshot, the eight production complaint records were synthetic demonstration cases spanning Pending, Under Review, Resolved, and Rejected. Their descriptions and review remarks were marked `DEMO ONLY`; they were not verified passenger allegations. There were no production complaint-photo rows. Production counts differ from a clean import of the larger canonical sample dataset and should be demonstrated as separate environments.
+
+## Latest live catalogue verification — 12 December 2026
+
+The production API was queried directly for the live route, stop, route-stop, and route-specific active-fare records. The 150 listed routes, 358 stops, and 2,672 route-stop links were checked against 27,147 expected downstream stop pairs. All 27,147 pairs have an active fare; no route-fare requests failed. This is a catalogue coverage check, not a current exact row count for every production table.
 
 ## Application and verification sources
 
@@ -71,6 +75,6 @@ The eight production complaint records are synthetic demonstration cases spannin
 - Table and relationship checks: `scripts/verify-all-tables.sql`.
 - Automated clean-import schema assertions: `scripts/assert-database-schema.sql`.
 - Transactional CREATE, READ, UPDATE, and DELETE integration: `scripts/test-crud-all-tables.sql`.
-- Railway production read-only verification: local-only maintenance script `private/final_verify.py` (not committed).
+- Live production catalogue verification: public read-only API audit of routes, stops, route-stop links, and route-specific active fares (12 December 2026).
 
 For an exact production row count, use SQL `COUNT(*)`. The Railway MySQL service's dashboard row estimates are not exact counts. Never re-import the destructive canonical SQL file into the live production database.

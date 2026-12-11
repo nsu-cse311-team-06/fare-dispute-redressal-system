@@ -1,10 +1,14 @@
 # 🚌 Public Transport Fare Dispute Redressal System
 
 [![Database](https://img.shields.io/badge/Database-MySQL%208.0.16%2B%20%7C%20MariaDB%2010.4%2B-blue.svg)](https://www.mysql.com/)
-[![Environment](https://img.shields.io/badge/Environment-XAMPP-orange.svg)](https://www.apachefriends.org/)
+[![Environment](https://img.shields.io/badge/Environment-XAMPP%20(local)-orange.svg)](https://www.apachefriends.org/)
+[![Production](https://img.shields.io/badge/Production-Railway-success.svg)](https://railway.app/)
 [![Course](https://img.shields.io/badge/Course-CSE311L%20Database%20Systems%20Lab-red.svg)](https://ece.northsouth.edu/courses/cse-311/)
 [![Section](https://img.shields.io/badge/Section-03%20%7C%20Team%2006-green.svg)]()
-[![Status](https://img.shields.io/badge/Status-Course%20Data%20Populated-success.svg)]()
+[![Status](https://img.shields.io/badge/Status-Live%20Deployment-success.svg)]()
+[![Runtime validation](https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/actions/workflows/railway-runtime.yml/badge.svg?branch=main)](https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/actions/workflows/railway-runtime.yml)
+[![Database validation](https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/actions/workflows/database-schema.yml/badge.svg?branch=main)](https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/actions/workflows/database-schema.yml)
+[![GitHub Pages](https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/actions/workflows/pages.yml)
 
 A relational database system for approved public-transport fare lookup, passenger overcharge complaints, complaint tracking, administrator review, and transport data analytics.
 
@@ -35,14 +39,30 @@ The production Fareline Admin API completed a controlled BUS_OPERATOR CRUD run u
 
 This confirms live PHP/PDO/MySQL CRUD integration for the operator resource through the same API endpoints called by public/app.js. This focused API run is separate from the browser regression below. The rollback-based scripts/test-crud-all-tables.sql remains a separate ten-table test and was not run against production.
 
-The final live browser suite returned PASS - 54/54 checks after the successful Railway deployment. It verified production page load and navigation; sign-in and registration UI (required phone, confirmation-password validation, password guidance, and show/hide controls on both forms); Admin Desk overview, review history and all six master-data CRUD resources (operators, routes, stops, buses, route stops and fares); passenger login, complaint create/edit, tracking, evidence upload/read/delete; administrator review submission and status synchronization; and the GitHub Pages preview with both account buttons routing to the correct Railway pages. The suite reported zero JavaScript errors and zero API 5xx responses. All temporary test routes, stops, operators, fare records, complaint and evidence records were removed. This is automated regression evidence; the database design and SQL remain documented in the approved ERD and canonical SQL file.
+An earlier full production browser regression passed **54/54 checks**. It verified production page load and navigation; sign-in and registration UI (required phone, confirmation-password validation, password guidance, and show/hide controls on both forms); Admin Desk overview, review history and all six master-data CRUD resources (operators, routes, stops, buses, route stops and fares); passenger login, complaint create/edit, tracking, evidence upload/read/delete; administrator review submission and status synchronization; and the GitHub Pages overview with both account buttons routing to the correct Railway pages. That run reported zero JavaScript errors and zero API 5xx responses, and all temporary test records were removed. **This 54/54 result is from the earlier browser regression, not a rerun on the latest automatic-refresh commit.**
+
+### Latest deployed revision and checks (11 December 2026)
+
+The latest `main` revision is [`72f73b0`](https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/commit/72f73b0ab837d2b536c9be0ea3fe3db0aa438ccf) - **Refresh complaint and review views from MySQL**. The change extends the 30-second/background refresh to complaint lists, the administrator overview, review history, and a previously submitted tracking lookup. It also avoids overwriting form edits or open dialogs. The deployed app bundle was cache-busted as `app.js?v=20261211-live-db-02`.
+
+All three GitHub Actions workflows for this exact commit completed successfully:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| [Fareline runtime validation](https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/actions/workflows/railway-runtime.yml) | #34 | PASS |
+| [Deploy static UI preview to GitHub Pages](https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/actions/workflows/pages.yml) | #89 | PASS |
+| [Fareline database schema and sample-data validation](https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/actions/workflows/database-schema.yml) | #4 | PASS |
+
+The database workflow imports the canonical SQL into a disposable MySQL 8.4 test database, checks the ten-table schema and fare coverage, and performs rollback-controlled CRUD tests across all ten tables. These are CI tests, not destructive operations on production. The runtime workflow validates the PHP/runtime and deployment contracts; the Pages workflow publishes the read-only overview shell.
+
+Post-deployment smoke checks confirmed HTTP 200 responses for the live app, its versioned JavaScript bundle, the GitHub Pages overview, and the phpMyAdmin entry page. The public catalogue API returned 150 routes, 358 stops, 2,672 route-stop links, 50 buses, and 150 route-level fare overview entries. The **150 API fare entries are not the raw `FARE` table row count**: the production database contains 27,247 `FARE` rows, covering all 27,147 expected active downstream stop pairs.
 
 ### Administrator and concurrent user access
 
 - Open the live Railway application and select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. GitHub Pages shows the read-only catalogue overview; authentication and all interactive features open on Railway.
 - Passenger registration requires a phone number, a matching confirmation password, and a password of 8 to 64 characters containing uppercase, lowercase, numeric and special characters. The accepted rules are shown beside the form. Eye/show-hide controls are available on both sign-in and sign-up password fields. Public passenger registration cannot create administrator accounts.
 - There is no shared/default administrator password. To create or reset an administrator on Railway, connect to the Fareline service with `railway ssh --project <project-id> --environment production --service <service-id>`, then run `php scripts/create-admin.php` from `/var/www/html`. The script prompts for the account name, email, required phone number, and password; do not put the password in Git or a command. Passenger sign-up also requires a phone number, enforced by both the form and API, and the user phone column is NOT NULL.
-- Separate users have independent login sessions and can use the app concurrently. The live Railway production database was verified on 11 December 2026 using exact SQL COUNT(*) queries: 21 accounts (1 Admin and 20 Passengers), 50 operators, 50 buses, 150 routes, 358 stops, 2,672 route-stop links, and 27,247 fares. The complaint workflow is populated with eight clearly labelled synthetic demonstration cases (four Pending, two Under Review, one Resolved, and one Rejected), zero evidence photos, and four review-history rows. Every seeded complaint description and review remark says DEMO ONLY; these are not verified passenger reports. This live seed is distinct from the complete sample dataset produced by a fresh import of the canonical SQL file. Passenger emails ending in @gmail.com are demonstration login identifiers, not verified inboxes; sample phone numbers are not verified contact details.
+- Separate users have independent login sessions and can use the app concurrently. The live Railway production database was verified on 11 December 2026 using exact SQL COUNT(*) queries: 21 accounts (1 Admin and 20 Passengers), 50 operators, 50 buses, 150 routes, 358 stops, 2,672 route-stop links, and 27,247 rows in the base `FARE` table. The complaint workflow is populated with eight clearly labelled synthetic demonstration cases (four Pending, two Under Review, one Resolved, and one Rejected), zero evidence photos, and four review-history rows. Every seeded complaint description and review remark says DEMO ONLY; these are not verified passenger reports. This live seed is distinct from the complete sample dataset produced by a fresh import of the canonical SQL file. Passenger emails ending in @gmail.com are demonstration login identifiers, not verified inboxes; sample phone numbers are not verified contact details.
 
 ### Run locally
 
@@ -91,7 +111,7 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 
 ## Dhaka Route Catalogue and Fares
 
-A clean canonical import contains **151 routes, 359 stops, and 2,676 ordered route-stop links**. This includes the 99-route mapped catalogue, 50 curated service variants, and the two original ERD starter routes. Every route has a stored fare for every downstream boarding/destination stop pair. The current clean import contains 27,250 fare records, of which 27,152 are active today. Route source data and source URLs remain in `data/` and `scripts/`; they are not separate SQL import steps.
+A fresh import of the canonical SQL creates the complete course dataset: **151 routes, 359 stops, and 2,676 ordered route-stop links**, including the 99-route mapped catalogue, 50 curated service variants, and the two original ERD starter routes. Every imported route has a stored fare for every downstream boarding/destination stop pair. That clean-import dataset contains 27,250 fare records, of which 27,152 were active on 11 December 2026. It is intentionally distinct from the live Railway production snapshot documented above (150 routes, 358 stops, 2,672 route-stop links, and 27,247 base `FARE` rows); do not mix the two sets of counts. Route source data and source URLs remain in `data/` and `scripts/`; they are not separate SQL import steps.
 
 - **Route sources:** [Dhaka Bus Route Directory](https://dhakabusroute.talukdaracademy.com.bd/buses), [Dhaka Bus Finder](https://dhaka-route-finder.vercel.app/), [Dhaka Bus Routes](https://www.dhakabusroutes.com/buses), [Bus Mama](https://busmama.app/en/buses), and the [BRTA Dhaka Metro fare-chart dataset](https://github.com/imamhossain94/dhaka-metro-area-bus-fare-list).
 - **Distance sources:** Public route-distance information and ordered stop sequences are used while preparing the fare amounts. Distances are not stored as extra FARE columns; the final amount is stored in the ERD attribute `FARE.approved_fare`.

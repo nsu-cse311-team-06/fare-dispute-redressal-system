@@ -3,6 +3,8 @@ $root = Split-Path -Parent $PSScriptRoot
 $app = Get-Content (Join-Path $root "public\app.js") -Raw
 $api = Get-Content (Join-Path $root "public\api.php") -Raw
 $css = Get-Content (Join-Path $root "public\styles.css") -Raw
+$index = Get-Content (Join-Path $root "public\index.html") -Raw
+$builder = Get-Content (Join-Path $root "scripts\build-pages-preview.py") -Raw
 
 $checks = @(
     @{ Name = "Signup phone field is visibly required"; Pattern = 'name="phone"[^>]*aria-required="true"[^>]*required'; Text = $app },
@@ -27,6 +29,20 @@ foreach ($check in $checks) {
         Write-Host ("FAIL  " + $check.Name) -ForegroundColor Red
         $failed++
     }
+}
+$mainCacheBusted = $index.Contains('href="styles.css?v=ebddf1f"') -and $index.Contains('src="app.js?v=ebddf1f"')
+if ($mainCacheBusted) {
+    Write-Host "PASS  Main app cache-busts JS and CSS assets" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  Main app cache-busts JS and CSS assets" -ForegroundColor Red
+    $failed++
+}
+$pagesAssetsVersioned = $builder.Contains("styles.css?v=ebddf1f") -and $builder.Contains("app.js?v=ebddf1f") -and $builder.Contains("v={version}")
+if ($pagesAssetsVersioned) {
+    Write-Host "PASS  Pages builder replaces fixed asset version with commit SHA" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  Pages builder replaces fixed asset version with commit SHA" -ForegroundColor Red
+    $failed++
 }
 if ($failed -gt 0) {
     throw "$failed authentication UI check(s) failed."

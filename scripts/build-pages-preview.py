@@ -11,8 +11,8 @@ for name in ("index.html", "app.js", "styles.css"):
 index = SITE / "index.html"
 html = index.read_text(encoding="utf-8")
 version = os.environ.get("GITHUB_SHA") or "local-preview"
-html = html.replace('href="styles.css"', f'href="styles.css?v={version}"', 1)
-html = html.replace('src="app.js"', f'src="app.js?v={version}"', 1)
+html = html.replace('href="styles.css?v=ebddf1f"', f'href="styles.css?v={version}"', 1)
+html = html.replace('src="app.js?v=ebddf1f"', f'src="app.js?v={version}"', 1)
 account_marker = '      <div class="account-area" id="accountArea">'
 connection_marker = '    <div class="connection-banner" id="connectionBanner" role="status" hidden></div>'
 button = '        <a class="button button-dark pages-live-cta" href="https://fareline-production.up.railway.app/" target="_blank" rel="noopener noreferrer">Open live Fareline</a>'

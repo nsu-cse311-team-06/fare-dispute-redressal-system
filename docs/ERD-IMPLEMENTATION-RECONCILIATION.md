@@ -66,6 +66,25 @@ At that snapshot, the eight production complaint records were synthetic demonstr
 
 The production API was queried directly for the live route, stop, route-stop, and route-specific active-fare records. The 150 listed routes, 358 stops, and 2,672 route-stop links were checked against 27,147 expected downstream stop pairs. All 27,147 pairs have an active fare; no route-fare requests failed. This is a catalogue coverage check, not a current exact row count for every production table.
 
+## Exact live database audit — 12 December 2026
+
+A read-only PDO audit was run from the live Fareline Railway service against its configured production database. Exact `COUNT(*)` results:
+
+| Table | Live rows |
+|---|---:|
+| USER | 24 |
+| BUS_OPERATOR | 50 |
+| BUS | 50 |
+| ROUTE | 150 |
+| STOP | 358 |
+| ROUTE_STOP | 2,672 |
+| FARE | 27,247 |
+| COMPLAINT | 9 |
+| COMPLAINT_PHOTO | 0 |
+| COMPLAINT_REVIEW | 5 |
+
+The live `USER` role split is 1 Admin and 23 Passengers. Complaint statuses: 4 Pending, 3 Under Review, 1 Resolved, and 1 Rejected. All 24 user phone values are non-NULL and non-blank; there are zero case-insensitive duplicate email groups. The six named project indexes, seven triggers, four views, thirteen foreign keys, and four CHECK constraints are present. `FARE` has exactly eight canonical columns (`fare_id`, `route_id`, `from_stop_id`, `to_stop_id`, `approved_fare`, `effective_from`, `effective_to`, `managed_by`); the three prohibited legacy columns are absent. All 27,147 active downstream pairs are covered, zero pairs are missing, no fare is assigned to a non-Admin manager, and no route-stop order is non-positive. These are the counts at the audit time and may change as users create records.
+
 ## Application and verification sources
 
 - Schema and fresh-import population: `fare_dispute_redressal.sql`.

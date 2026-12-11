@@ -44,7 +44,7 @@ for label, body in (("insert", insert_trigger), ("update", update_trigger)):
     assert "FOR UPDATE" not in body, (
         f"FARE {label} trigger must not lock tables that may be referenced by the invoking statement"
     )
-    assert "INTO v_overlapping_fare_id" in body, (
+    assert "SET v_overlapping_fare_id = (" in body, (
         f"FARE {label} trigger must retain its database-level overlap check"
     )
 assert "existing_fare.fare_id <> OLD.fare_id" in update_trigger, (

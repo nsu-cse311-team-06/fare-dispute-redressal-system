@@ -198,14 +198,16 @@ BEGIN
     -- Keep the trigger free of locking reads: MySQL can reject locks against
     -- a table already read by the statement that caused this trigger to run.
     -- The PHP Admin API serializes normal fare writes by locking the route row.
-    SELECT existing_fare.fare_id INTO v_overlapping_fare_id
-    FROM FARE existing_fare
-    WHERE existing_fare.route_id = NEW.route_id
-      AND existing_fare.from_stop_id = NEW.from_stop_id
-      AND existing_fare.to_stop_id = NEW.to_stop_id
-      AND (NEW.effective_to IS NULL OR existing_fare.effective_from <= NEW.effective_to)
-      AND (existing_fare.effective_to IS NULL OR existing_fare.effective_to >= NEW.effective_from)
-    LIMIT 1;
+    SET v_overlapping_fare_id = (
+        SELECT existing_fare.fare_id
+        FROM FARE existing_fare
+        WHERE existing_fare.route_id = NEW.route_id
+          AND existing_fare.from_stop_id = NEW.from_stop_id
+          AND existing_fare.to_stop_id = NEW.to_stop_id
+          AND (NEW.effective_to IS NULL OR existing_fare.effective_from <= NEW.effective_to)
+          AND (existing_fare.effective_to IS NULL OR existing_fare.effective_to >= NEW.effective_from)
+        LIMIT 1
+    );
 
     IF v_overlapping_fare_id IS NOT NULL THEN
         SIGNAL SQLSTATE '45000'
@@ -243,15 +245,17 @@ BEGIN
 
     -- Exclude the row being changed. The PHP Admin API serializes fare writes
     -- by locking affected ROUTE rows before it performs its overlap check.
-    SELECT existing_fare.fare_id INTO v_overlapping_fare_id
-    FROM FARE existing_fare
-    WHERE existing_fare.fare_id <> OLD.fare_id
-      AND existing_fare.route_id = NEW.route_id
-      AND existing_fare.from_stop_id = NEW.from_stop_id
-      AND existing_fare.to_stop_id = NEW.to_stop_id
-      AND (NEW.effective_to IS NULL OR existing_fare.effective_from <= NEW.effective_to)
-      AND (existing_fare.effective_to IS NULL OR existing_fare.effective_to >= NEW.effective_from)
-    LIMIT 1;
+    SET v_overlapping_fare_id = (
+        SELECT existing_fare.fare_id
+        FROM FARE existing_fare
+        WHERE existing_fare.fare_id <> OLD.fare_id
+          AND existing_fare.route_id = NEW.route_id
+          AND existing_fare.from_stop_id = NEW.from_stop_id
+          AND existing_fare.to_stop_id = NEW.to_stop_id
+          AND (NEW.effective_to IS NULL OR existing_fare.effective_from <= NEW.effective_to)
+          AND (existing_fare.effective_to IS NULL OR existing_fare.effective_to >= NEW.effective_from)
+        LIMIT 1
+    );
 
     IF v_overlapping_fare_id IS NOT NULL THEN
         SIGNAL SQLSTATE '45000'

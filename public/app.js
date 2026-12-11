@@ -16,6 +16,7 @@ const state = {
 };
 
 const isGitHubPages = location.hostname === "nsu-cse311-team-06.github.io";
+const lookupPromises = { routeData: null, fares: null, buses: null, stops: null };
 const requestedAuthMode = new URLSearchParams(location.search).get("auth");
 if (requestedAuthMode === "login" || requestedAuthMode === "register") {
   state.page = "auth";
@@ -187,23 +188,63 @@ async function request(path, options = {}) {
 }
 
 async function loadLookups() {
-  const results = await Promise.all([
-    request("routes"),
-    request("buses"),
-    request("fares"),
-    request("stops"),
-    request("route-stops"),
-  ]);
-  state.routes = results[0].items;
-  state.buses = results[1].items;
-  state.fares = results[2].items;
-  state.stops = results[3].items;
-  state.routeStops = results[4].items;
+  if (!lookupPromises.routeData) {
+    lookupPromises.routeData = Promise.all([
+      request("routes"),
+      request("route-stops"),
+    ]).then(([routes, routeStops]) => {
+      state.routes = routes.items;
+      state.routeStops = routeStops.items;
+      return true;
+    }).catch((error) => {
+      lookupPromises.routeData = null;
+      throw error;
+    });
+  }
+  return lookupPromises.routeData;
+}
+
+async function loadFares() {
+  if (!lookupPromises.fares) {
+    lookupPromises.fares = request("fares").then(({ items }) => {
+      state.fares = items;
+      return items;
+    }).catch((error) => {
+      lookupPromises.fares = null;
+      throw error;
+    });
+  }
+  return lookupPromises.fares;
+}
+
+async function loadBuses() {
+  if (!lookupPromises.buses) {
+    lookupPromises.buses = request("buses").then(({ items }) => {
+      state.buses = items;
+      return items;
+    }).catch((error) => {
+      lookupPromises.buses = null;
+      throw error;
+    });
+  }
+  return lookupPromises.buses;
+}
+
+async function loadStops() {
+  if (!lookupPromises.stops) {
+    lookupPromises.stops = request("stops").then(({ items }) => {
+      state.stops = items;
+      return items;
+    }).catch((error) => {
+      lookupPromises.stops = null;
+      throw error;
+    });
+  }
+  return lookupPromises.stops;
 }
 
 async function refreshLookupsAfterManage(resource) {
-  // Refresh only the dependent lookup data. The fares endpoint is intentionally
-  // omitted for unrelated edits because it contains more than 27,000 records.
+  // Refresh only lookup data affected by the saved record.
   if (resource === "operators" || resource === "buses") {
     state.buses = (await request("buses")).items;
   } else if (resource === "routes") {
@@ -213,7 +254,10 @@ async function refreshLookupsAfterManage(resource) {
     state.stops = stops.items;
     state.routeStops = routeStops.items;
   } else if (resource === "fares") {
-    state.fares = (await request("fares")).items;
+    // The admin table reloads its own rows. Refresh the passenger catalogue only
+    // when Fare lookup is next opened, not during an administrator save.
+    lookupPromises.fares = null;
+    state.fares = [];
   } else if (resource === "route-stops") {
     const [routes, routeStops] = await Promise.all([request("routes"), request("route-stops")]);
     state.routes = routes.items;
@@ -278,7 +322,9 @@ function homePage() {
   }).join("") || '<tr><td colspan="2">No route records were returned by the database.</td></tr>';
   const fareMessage = state.fares.length
     ? "Approved fares are loaded from the database. Choose a route and stop pair in Fare lookup to check the exact amount."
-    : "No fare records were returned by the database. Check the live database connection.";
+    : lookupPromises.fares
+      ? "No active full-route fare records were returned by the database."
+      : "Active approved fares are loaded when you open Fare lookup.";
   return [
     '<section class="hero">',
       '<div class="hero-copy">',
@@ -635,6 +681,7 @@ async function renderAdmin() {
 
 async function managePage() {
   const config = resourceConfig[state.manageResource];
+  if (state.manageResource === "route-stops") await loadStops();
   if (state.user?.role === "Admin" && ["fares", "route-stops"].includes(state.manageResource)) {
     state.adminRoutes = (await request("manage/routes")).items;
   }
@@ -755,14 +802,31 @@ async function reviewsPage() {
 
 async function render() {
   if (state.page === "home") app.innerHTML = homePage();
-  else if (state.page === "fares") app.innerHTML = fareLookupPage();
-  else if (state.page === "file") app.innerHTML = fileComplaintPage();
-  else if (state.page === "track") app.innerHTML = trackingPage();
+  else if (state.page === "fares") {
+    if (!lookupPromises.fares) {
+      app.innerHTML = '<section class="panel"><p class="muted">Loading active fare records…</p></section>';
+      try { await loadFares(); }
+      catch (error) { showErrorPage(error); return; }
+      if (state.page !== "fares") return;
+    }
+    app.innerHTML = fareLookupPage();
+  } else if (state.page === "file") {
+    if (state.user?.role === "Passenger" && !lookupPromises.buses) {
+      app.innerHTML = '<section class="panel"><p class="muted">Loading available buses…</p></section>';
+      try { await loadBuses(); }
+      catch (error) { showErrorPage(error); return; }
+      if (state.page !== "file") return;
+    }
+    app.innerHTML = fileComplaintPage();
+  } else if (state.page === "track") app.innerHTML = trackingPage();
   else if (state.page === "auth") app.innerHTML = authPage();
   else if (state.page === "cases") {
     if (!state.user) { setPage("auth"); return; }
-    try { app.innerHTML = await casesPage(); }
-    catch (error) { showErrorPage(error); }
+    try {
+      if (state.user.role === "Passenger" && !lookupPromises.buses) await loadBuses();
+      if (state.page !== "cases") return;
+      app.innerHTML = await casesPage();
+    } catch (error) { showErrorPage(error); }
   } else if (state.page === "admin") {
     if (state.user?.role !== "Admin") { setPage("home"); announce("Administrator access is required.", true); return; }
     try { await renderAdmin(); }
@@ -918,7 +982,10 @@ document.addEventListener("click", async (event) => {
       state.manageResource = button.dataset.resource;
       await render();
     } else if (action === "retry") {
-      await loadLookups();
+      if (state.page === "fares") await loadFares();
+      else if ((state.page === "file" || state.page === "cases") && state.user?.role === "Passenger") await loadBuses();
+      else if (state.page === "admin" && state.manageResource === "route-stops") await loadStops();
+      else await loadLookups();
       await render();
     } else if (action === "edit-complaint") {
       await openComplaintEditor(button.dataset.id);

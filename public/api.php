@@ -179,33 +179,58 @@ try {
             $sql .= ' AND f.route_id = ?';
             $params[] = $routeId;
         } else {
-            // The landing-page overview shows the stored fare from the first to last stop.
-            $sql .= ' AND EXISTS (
-                          SELECT 1 FROM ROUTE_STOP first_stop
-                          WHERE first_stop.route_id = f.route_id
-                            AND first_stop.stop_id = f.from_stop_id
-                            AND first_stop.stop_order = (SELECT MIN(rs.stop_order) FROM ROUTE_STOP rs WHERE rs.route_id = f.route_id)
-                      )
-                      AND EXISTS (
-                          SELECT 1 FROM ROUTE_STOP last_stop
-                          WHERE last_stop.route_id = f.route_id
-                            AND last_stop.stop_id = f.to_stop_id
-                            AND last_stop.stop_order = (SELECT MAX(rs.stop_order) FROM ROUTE_STOP rs WHERE rs.route_id = f.route_id)
-                      )
-                      AND (SELECT COUNT(DISTINCT rs.stop_id) FROM ROUTE_STOP rs WHERE rs.route_id = f.route_id) >= 2
-                      AND NOT EXISTS (
-                          SELECT 1 FROM ROUTE_STOP a
-                          JOIN ROUTE_STOP b ON b.route_id = a.route_id AND b.stop_order > a.stop_order
-                          WHERE a.route_id = f.route_id
-                            AND NOT EXISTS (
-                              SELECT 1 FROM FARE active_fare
-                              WHERE active_fare.route_id = a.route_id
-                                AND active_fare.from_stop_id = a.stop_id
-                                AND active_fare.to_stop_id = b.stop_id
-                                AND active_fare.effective_from <= CURDATE()
-                                AND (active_fare.effective_to IS NULL OR active_fare.effective_to >= CURDATE())
-                            )
-                      )';
+            // Evaluate route completeness once across ordered stop pairs instead of
+            // re-running correlated completeness checks for every fare row.
+            $sql = 'WITH route_stop_summary AS (
+                        SELECT route_id,
+                               COUNT(DISTINCT stop_id) AS stop_count,
+                               MIN(stop_order) AS first_order,
+                               MAX(stop_order) AS last_order
+                        FROM ROUTE_STOP
+                        GROUP BY route_id
+                    ),
+                    route_pair_coverage AS (
+                        SELECT a.route_id,
+                               COUNT(DISTINCT CONCAT(a.stop_id, \' : \' , b.stop_id)) AS required_pair_count,
+                               COUNT(DISTINCT CASE
+                                   WHEN active_fare.fare_id IS NOT NULL
+                                   THEN CONCAT(a.stop_id, \' : \' , b.stop_id)
+                               END) AS active_pair_count
+                        FROM ROUTE_STOP a
+                        JOIN ROUTE_STOP b
+                          ON b.route_id = a.route_id
+                         AND b.stop_order > a.stop_order
+                        LEFT JOIN FARE active_fare
+                          ON active_fare.route_id = a.route_id
+                         AND active_fare.from_stop_id = a.stop_id
+                         AND active_fare.to_stop_id = b.stop_id
+                         AND active_fare.effective_from <= CURDATE()
+                         AND (active_fare.effective_to IS NULL OR active_fare.effective_to >= CURDATE())
+                        GROUP BY a.route_id
+                    )
+                    SELECT f.fare_id, f.route_id, r.route_name, f.from_stop_id, f.to_stop_id,
+                           sf.stop_name AS boarding_stop, st.stop_name AS destination_stop,
+                           f.approved_fare, f.effective_from, f.effective_to
+                    FROM FARE f
+                    JOIN ROUTE r ON r.route_id = f.route_id
+                    JOIN STOP sf ON sf.stop_id = f.from_stop_id
+                    JOIN STOP st ON st.stop_id = f.to_stop_id
+                    JOIN route_stop_summary rss
+                      ON rss.route_id = f.route_id
+                     AND rss.stop_count >= 2
+                    JOIN route_pair_coverage rpc
+                      ON rpc.route_id = f.route_id
+                     AND rpc.required_pair_count = rpc.active_pair_count
+                    JOIN ROUTE_STOP first_stop
+                      ON first_stop.route_id = f.route_id
+                     AND first_stop.stop_order = rss.first_order
+                     AND first_stop.stop_id = f.from_stop_id
+                    JOIN ROUTE_STOP last_stop
+                      ON last_stop.route_id = f.route_id
+                     AND last_stop.stop_order = rss.last_order
+                     AND last_stop.stop_id = f.to_stop_id
+                    WHERE f.effective_from <= CURDATE()
+                      AND (f.effective_to IS NULL OR f.effective_to >= CURDATE())';
         }
         $sql .= ' ORDER BY r.route_name, f.effective_from DESC';
         $statement = $pdo->prepare($sql);

@@ -190,7 +190,7 @@ The original ERD is stored at **docs/CSE311L_Team06_ERD_Schema_Design.pdf**. The
 - FARE prevents duplicate route/from-stop/to-stop/effective-from combinations and rejects a negative approved fare.
 - COMPLAINT requires a positive amount paid and a unique tracking number.
 - Foreign keys protect relationships and may correctly reject a delete when dependent records exist.
-- FARE insert/update triggers prevent identical boarding and destination stop IDs and overlapping validity periods for the same route segment. The triggers lock the owning route row before checking existing fare periods, so concurrent writes for that route are serialized. chk_fare_dates separately rejects an end date earlier than its start date. This avoids placing a CHECK constraint on the cascading foreign-key stop columns under MySQL 8.4.
+- FARE insert/update triggers prevent identical boarding and destination stop IDs and overlapping validity periods for the same route segment. The triggers lock the owning route row before checking existing fare periods. The same-table FARE check is read-only because MySQL does not permit a FARE trigger to take a locking read from FARE itself. chk_fare_dates separately rejects an end date earlier than its start date. This avoids placing a CHECK constraint on the cascading foreign-key stop columns under MySQL 8.4.
 
 ### 6.4 Views
 

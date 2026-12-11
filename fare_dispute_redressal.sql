@@ -203,8 +203,8 @@ BEGIN
     WHERE route_id = NEW.route_id
     FOR UPDATE;
 
-    -- FOR UPDATE makes this a current read, even when the caller already has
-    -- an older REPEATABLE READ snapshot from earlier statements in its transaction.
+    -- The route row is locked first; this read-only check avoids a locking
+    -- read against FARE itself, which MySQL forbids inside a FARE trigger.
     SELECT existing_fare.fare_id INTO v_overlapping_fare_id
     FROM FARE existing_fare
     WHERE existing_fare.route_id = NEW.route_id
@@ -212,8 +212,7 @@ BEGIN
       AND existing_fare.to_stop_id = NEW.to_stop_id
       AND (NEW.effective_to IS NULL OR existing_fare.effective_from <= NEW.effective_to)
       AND (existing_fare.effective_to IS NULL OR existing_fare.effective_to >= NEW.effective_from)
-    LIMIT 1
-    FOR UPDATE;
+    LIMIT 1;
 
     IF v_overlapping_fare_id IS NOT NULL THEN
         SIGNAL SQLSTATE '45000'
@@ -267,7 +266,7 @@ BEGIN
         WHERE route_id = NEW.route_id FOR UPDATE;
     END IF;
 
-    -- FOR UPDATE is a current read and excludes the row being changed.
+    -- Exclude the row being changed; the route-row lock serializes fare writes.
     SELECT existing_fare.fare_id INTO v_overlapping_fare_id
     FROM FARE existing_fare
     WHERE existing_fare.fare_id <> OLD.fare_id
@@ -276,8 +275,7 @@ BEGIN
       AND existing_fare.to_stop_id = NEW.to_stop_id
       AND (NEW.effective_to IS NULL OR existing_fare.effective_from <= NEW.effective_to)
       AND (existing_fare.effective_to IS NULL OR existing_fare.effective_to >= NEW.effective_from)
-    LIMIT 1
-    FOR UPDATE;
+    LIMIT 1;
 
     IF v_overlapping_fare_id IS NOT NULL THEN
         SIGNAL SQLSTATE '45000'

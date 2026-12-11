@@ -28,8 +28,8 @@ const resourceConfig = {
     singular: "operator",
     columns: ["operator_name", "contact_phone", "status", "bus_count"],
     fields: [
-      { key: "operator_name", label: "Operator name", required: true },
-      { key: "contact_phone", label: "Contact phone", type: "tel" },
+      { key: "operator_name", label: "Operator name", required: true, maxLength: 100 },
+      { key: "contact_phone", label: "Contact phone", type: "tel", maxLength: 15 },
       { key: "status", label: "Status", type: "select", options: ["Active", "Suspended"] },
     ],
   },
@@ -39,9 +39,9 @@ const resourceConfig = {
     columns: ["route_name", "origin", "destination", "stop_count", "active_fare_count", "required_fare_count", "missing_pair_count", "readiness"],
     description: "A route is a draft until it has at least two stops in order and an active fare for every downstream stop pair. Draft routes are hidden from passenger fare lookup.",
     fields: [
-      { key: "route_name", label: "Route name", required: true },
-      { key: "origin", label: "Origin", required: true },
-      { key: "destination", label: "Destination", required: true },
+      { key: "route_name", label: "Route name", required: true, maxLength: 100 },
+      { key: "origin", label: "Origin", required: true, maxLength: 100 },
+      { key: "destination", label: "Destination", required: true, maxLength: 100 },
     ],
   },
   stops: {
@@ -49,8 +49,8 @@ const resourceConfig = {
     singular: "stop",
     columns: ["stop_name", "area", "route_count"],
     fields: [
-      { key: "stop_name", label: "Stop name", required: true },
-      { key: "area", label: "Area" },
+      { key: "stop_name", label: "Stop name", required: true, maxLength: 100 },
+      { key: "area", label: "Area", maxLength: 100 },
     ],
   },
   buses: {
@@ -75,7 +75,7 @@ const resourceConfig = {
       { key: "to_stop_id", label: "Destination stop", type: "route-stop", role: "destination", required: true },
       { key: "approved_fare", label: "Fare amount (BDT)", type: "number", min: "0", step: "0.01", required: true },
       { key: "effective_from", label: "Effective from", type: "date", required: true },
-      { key: "effective_to", label: "Effective to (optional)", type: "date" },
+      { key: "effective_to", label: "Effective to", type: "date" },
     ],
   },
   "route-stops": {
@@ -222,11 +222,23 @@ function setConnection(connected, message = "") {
   banner.textContent = message;
 }
 
+function updateNavigationState() {
+  document.querySelectorAll(".main-nav [data-page]").forEach((item) => {
+    const current = item.dataset.page === state.page;
+    item.classList.toggle("active", current);
+    if (current) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  });
+}
+
 function setPage(page) {
+  // Page changes must start at the top; otherwise the sticky, wrapped tablet header can cover page controls.
+  window.scrollTo(0, 0);
   state.page = page;
   document.querySelectorAll("[data-page]").forEach((button) => {
     button.classList.toggle("active", button.dataset.page === page);
   });
+  updateNavigationState();
   render();
 }
 
@@ -389,15 +401,16 @@ function passwordFieldMarkup({ id, name, label, autocomplete, minLength = 1, req
     ? `pattern="(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,64}" title="Use 8–64 characters with an uppercase letter, a lowercase letter, a number, and a special character." aria-describedby="${describedBy}"`
     : "";
   return `
-    <label class="field span-2">${label} <span class="required-indicator">Required</span>
+    <div class="field span-2">
+      <label for="${id}">${label} <span class="required-indicator">Required</span></label>
       <div class="password-input-wrap">
         <input id="${id}" name="${name}" type="password" minlength="${minLength}" maxlength="64" autocomplete="${autocomplete}" ${complexityAttributes} required>
-        <button class="password-toggle" type="button" data-action="toggle-password" data-target="${id}" aria-label="Show password" aria-pressed="false" title="Show password">
+        <button class="password-toggle" type="button" data-action="toggle-password" data-target="${id}" aria-controls="${id}" aria-label="Show password" aria-pressed="false" title="Show password">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
           <span class="password-toggle-label">Show</span>
         </button>
       </div>
-    </label>`;
+    </div>`;
 }
 
 function authPage() {
@@ -460,7 +473,7 @@ function fileComplaintPage() {
         <label class="field">Destination stop
           <select id="complaintTo" name="to_stop_id" required>${selectOptions(destinations, "id", "name", "Choose boarding stop first")}</select>
         </label>
-        <p id="complaintFarePreview" class="form-hint span-2">The approved fare for this route and stop pair is added automatically.</p>
+        <p id="complaintFarePreview" class="form-hint span-2" aria-live="polite" aria-atomic="true">The approved fare for this route and stop pair is added automatically.</p>
         <label class="field">Bus
           <select name="bus_id" required><option value="">Choose the bus you travelled on</option>${busOptions}</select>
           <span class="form-hint">Select the actual vehicle, not just the bus operator.</span>
@@ -469,9 +482,9 @@ function fileComplaintPage() {
         <label class="field">Approximate time<input name="journey_time" type="time"></label>
         <label class="field">Amount paid (BDT)<input name="amount_paid" type="number" min="0.01" step="0.01" placeholder="e.g. 60.00" required></label>
         <label class="field span-2">What happened?<textarea name="description" maxlength="2000" placeholder="Describe the fare you were asked to pay." required></textarea></label>
-        <label class="field span-2">Ticket or journey photo (optional)
-          <input name="photo" type="file" accept="image/jpeg,image/png,image/webp">
-          <span class="form-hint">JPEG, PNG, or WebP; up to 5 MB</span>
+        <label class="field span-2">Ticket or journey photo
+          <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="complaintPhotoHint">
+          <span id="complaintPhotoHint" class="form-hint">JPEG, PNG, or WebP; 5 MB or smaller</span>
         </label>
         <div class="form-actions"><button class="button" type="submit">Submit complaint</button><span class="form-hint">The fare record for your selected journey is attached automatically.</span></div>
       </form>
@@ -535,7 +548,7 @@ function trackingPage() {
       <section class="panel"><h2>Find a complaint</h2>
         <form id="trackForm" class="form-grid">
           <label class="field span-2">Tracking number<input name="tracking_number" placeholder="FD-YYMMDD-XXXXXX" maxlength="20" required></label>
-          <label class="field span-2">Passenger email<input name="email" type="email" required></label>
+          <label class="field span-2">Passenger email<input name="email" type="email" maxlength="100" required></label>
           <div class="form-actions"><button class="button" type="submit">Check status</button></div>
         </form>
       </section>
@@ -593,8 +606,8 @@ async function renderAdmin() {
   if (state.adminTab === "overview") content = await adminOverview();
   if (state.adminTab === "manage") content = await managePage();
   if (state.adminTab === "reviews") content = await reviewsPage();
-  const tabNavigation = `<div class="admin-tabs" style="margin:0 0 16px">${tabs.map(([key, label]) =>
-    `<button class="admin-tab ${state.adminTab === key ? "active" : ""}" data-action="admin-tab" data-tab="${key}">${label}</button>`
+  const tabNavigation = `<div class="admin-tabs" role="group" aria-label="Admin desk sections" style="margin:0 0 16px">${tabs.map(([key, label]) =>
+    `<button class="admin-tab ${state.adminTab === key ? "active" : ""}" type="button" aria-pressed="${state.adminTab === key}" data-action="admin-tab" data-tab="${key}">${label}</button>`
   ).join("")}</div>`;
   const headingEnd = content.indexOf("</div>");
   app.innerHTML = headingEnd === -1
@@ -613,8 +626,8 @@ async function managePage() {
   const rows = result.items;
   return `
     ${pageHead("Administrator tools", "Manage the fare network.", "Create, update, and remove transport records. Existing complaint history remains protected by database relationships.")}
-    <div class="admin-tabs">${Object.entries(resourceConfig).map(([key, resource]) =>
-      `<button class="admin-tab ${state.manageResource === key ? "active" : ""}" data-action="manage-tab" data-resource="${key}">${resource.label}</button>`
+    <div class="admin-tabs" role="group" aria-label="Manage data type">${Object.entries(resourceConfig).map(([key, resource]) =>
+      `<button class="admin-tab ${state.manageResource === key ? "active" : ""}" type="button" aria-pressed="${state.manageResource === key}" data-action="manage-tab" data-resource="${key}">${resource.label}</button>`
     ).join("")}</div>
     <div class="two-column">
       <section class="panel"><h2 id="manageFormTitle">Add ${config.singular}</h2>
@@ -677,12 +690,22 @@ function refreshManageFareStops(fromStopId = "", toStopId = "") {
 
 function manageTable(config, rows) {
   if (!rows.length) return `<div class="empty-state">No ${escapeHtml(config.label.toLowerCase())} have been added.</div>`;
-  const columnLabels = { approved_fare: "Fare (BDT)", active_fare_count: "Active fares", required_fare_count: "Required fares", missing_pair_count: "Missing fares", readiness: "Setup status" };
+  const columnLabels = {
+    operator_name: "Operator", contact_phone: "Contact phone", status: "Status", bus_count: "Buses",
+    route_name: "Route", origin: "Origin", destination: "Destination", stop_count: "Stops",
+    active_fare_count: "Active fares", required_fare_count: "Required fares", missing_pair_count: "Missing fares",
+    readiness: "Setup status", stop_name: "Stop", area: "Area", route_count: "Routes",
+    bus_number: "Registration number", bus_type: "Bus type", boarding_stop: "Boarding stop",
+    destination_stop: "Destination stop", approved_fare: "Fare (BDT)", effective_from: "Effective from",
+    effective_to: "Effective to", stop_order: "Sequence number",
+  };
   const headers = config.columns.map((column) => "<th>" + escapeHtml(columnLabels[column] || column.replaceAll("_", " ")) + "</th>").join("");
   const rowId = (row) => config === resourceConfig["route-stops"] ? `${row.route_id}-${row.stop_id}` : "";
   const idField = { operators: "operator_id", routes: "route_id", stops: "stop_id", buses: "bus_id", fares: "fare_id", "route-stops": null }[state.manageResource];
   return `<div class="table-wrap"><table><thead><tr>${headers}<th>Actions</th></tr></thead><tbody>
-    ${rows.map((row) => `<tr data-searchable="${escapeHtml(config.columns.map((key) => row[key] ?? "").join(" "))}">
+    ${rows.map((row) => {
+      const rowLabel = String(row.operator_name || row.route_name || row.stop_name || row.bus_number || row.boarding_stop || row.stop_order || config.singular);
+      return `<tr data-searchable="${escapeHtml(config.columns.map((key) => row[key] ?? "").join(" "))}">
       ${config.columns.map((key) => {
         if (key === "readiness") {
           const readiness = row.readiness || "Draft";
@@ -692,9 +715,10 @@ function manageTable(config, rows) {
         const value = key === "approved_fare" ? money(row[key]) : (row[key] ?? "—");
         return `<td>${escapeHtml(value)}</td>`;
       }).join("")}
-      <td><div class="row-actions"><button class="button button-quiet" data-action="edit-resource" data-resource="${state.manageResource}" data-id="${idField ? row[idField] : rowId(row)}">Edit</button>
-      <button class="button button-quiet" data-action="delete-resource" data-resource="${state.manageResource}" data-id="${idField ? row[idField] : row.route_id}" ${state.manageResource === "route-stops" ? `data-stop-id="${row.stop_id}"` : ""}>Delete</button></div></td>
-    </tr>`).join("")}</tbody></table></div>`;
+      <td><div class="row-actions"><button class="button button-quiet" type="button" aria-label="Edit ${escapeHtml(config.singular)}: ${escapeHtml(rowLabel)}" data-action="edit-resource" data-resource="${state.manageResource}" data-id="${idField ? row[idField] : rowId(row)}">Edit</button>
+      <button class="button button-quiet" type="button" aria-label="Delete ${escapeHtml(config.singular)}: ${escapeHtml(rowLabel)}" data-action="delete-resource" data-resource="${state.manageResource}" data-id="${idField ? row[idField] : row.route_id}" ${state.manageResource === "route-stops" ? `data-stop-id="${row.stop_id}"` : ""}>Delete</button></div></td>
+    </tr>`;
+    }).join("")}</tbody></table></div>`;
 }
 
 async function reviewsPage() {
@@ -724,8 +748,19 @@ async function render() {
     try { await renderAdmin(); }
     catch (error) { showErrorPage(error); }
   }
+  updateNavigationState();
   decorateFormFields(app);
+  decorateTableHeaders(app);
   app.focus({ preventScroll: true });
+}
+
+function decorateTableHeaders(root) {
+  root.querySelectorAll("table thead th").forEach((header) => {
+    if (!header.hasAttribute("scope")) header.setAttribute("scope", "col");
+  });
+  root.querySelectorAll("table tbody th").forEach((header) => {
+    if (!header.hasAttribute("scope")) header.setAttribute("scope", "row");
+  });
 }
 
 function decorateFormFields(root) {
@@ -749,6 +784,8 @@ function decorateFormFields(root) {
   });
 }
 
+
+
 function showErrorPage(error) {
   app.innerHTML = `<section class="panel"><p class="eyebrow eyebrow-dark">Unable to load</p><h1 class="page-title">The database could not be reached.</h1><p class="muted">${escapeHtml(error.message)}</p><button class="button" data-action="retry">Try again</button></section>`;
 }
@@ -762,6 +799,7 @@ function dialog(title, content) {
   $(".dialog-head h2", element).textContent = title;
   $(".dialog-body", element).innerHTML = content;
   decorateFormFields(element);
+  decorateTableHeaders(element);
   element.showModal();
   return element;
 }
@@ -929,10 +967,28 @@ document.addEventListener("click", async (event) => {
   }
 });
 
+function validateEvidencePhoto(photo) {
+  if (!photo) return;
+  if (photo.size > 5 * 1024 * 1024) {
+    throw new Error("Evidence photos must be 5 MB or smaller.");
+  }
+  if (!["image/jpeg", "image/png", "image/webp"].includes(photo.type)) {
+    throw new Error("Evidence must be a JPEG, PNG, or WebP image.");
+  }
+}
+
 document.addEventListener("submit", async (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
   event.preventDefault();
+  const submitButton = form.querySelector('button[type="submit"]');
+  if (submitButton?.disabled) return;
+  const submitLabel = submitButton?.textContent || "";
+  form.setAttribute("aria-busy", "true");
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.textContent = "Please wait…";
+  }
   try {
     if (form.id === "lookupForm") {
       const values = formObject(form);
@@ -969,6 +1025,7 @@ document.addEventListener("submit", async (event) => {
     } else if (form.id === "complaintForm") {
       const values = formObject(form);
       const photo = form.elements.photo.files[0];
+      validateEvidencePhoto(photo);
       const quote = await request(`lookup?route_id=${encodeURIComponent(values.route_id)}&from_stop_id=${encodeURIComponent(values.from_stop_id)}&to_stop_id=${encodeURIComponent(values.to_stop_id)}&journey_date=${encodeURIComponent(values.journey_date)}`);
       if (!quote.items.length) throw new Error("No fare is available for the selected journey. Please contact the Fareline administrator.");
       values.fare_id = quote.items[0].fare_id;
@@ -1016,6 +1073,12 @@ document.addEventListener("submit", async (event) => {
     }
   } catch (error) {
     announce(error.message, true);
+  } finally {
+    form.removeAttribute("aria-busy");
+    if (submitButton) {
+      submitButton.disabled = false;
+      submitButton.textContent = submitLabel;
+    }
   }
 });
 

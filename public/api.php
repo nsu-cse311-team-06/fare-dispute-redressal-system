@@ -435,10 +435,10 @@ try {
         }
         $upload = $_FILES['photo'] ?? null;
         if (!is_array($upload) || (int)($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-            throw new InvalidArgumentException('Choose an image file under 5 MB to upload.');
+            throw new InvalidArgumentException('Choose a JPEG, PNG, or WebP image that is 5 MB or smaller.');
         }
         if ((int)$upload['size'] > 5 * 1024 * 1024 || !is_uploaded_file((string)$upload['tmp_name'])) {
-            throw new InvalidArgumentException('Evidence images must be smaller than 5 MB.');
+            throw new InvalidArgumentException('Evidence images must be 5 MB or smaller.');
         }
         $mime = (new finfo(FILEINFO_MIME_TYPE))->file((string)$upload['tmp_name']);
         $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];

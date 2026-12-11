@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261211-site-standards-05">
-  <script src="app.js?v=20261211-site-standards-05" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261211-site-standards-06">
+  <script src="app.js?v=20261211-site-standards-06" defer></script>
 </head>
 <body>
   <div class="page-shell">
@@ -21,12 +21,12 @@
         <span>fareline<span class="brand-period">.</span></span>
       </a>
       <nav class="main-nav" aria-label="Main navigation">
-        <button class="nav-link active" data-page="home">Home</button>
-        <button class="nav-link" data-page="fares">Fare lookup</button>
-        <button class="nav-link" data-page="file">File a dispute</button>
-        <button class="nav-link" data-page="track">Track a case</button>
-        <button class="nav-link signed-in-only" data-page="cases" hidden>My cases</button>
-        <button class="nav-link admin-only" data-page="admin" hidden>Admin desk</button>
+        <button class="nav-link active" type="button" data-page="home" aria-current="page">Home</button>
+        <button class="nav-link" type="button" data-page="fares">Fare lookup</button>
+        <button class="nav-link" type="button" data-page="file">File a dispute</button>
+        <button class="nav-link" type="button" data-page="track">Track a case</button>
+        <button class="nav-link signed-in-only" type="button" data-page="cases" hidden>My cases</button>
+        <button class="nav-link admin-only" type="button" data-page="admin" hidden>Admin desk</button>
       </nav>
       <div class="account-area" id="accountArea">
         <span class="account-name" id="accountName"></span>
@@ -41,7 +41,7 @@
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
     <main id="app" tabindex="-1"></main>
     <footer class="footer">
-      <a class="brand brand-footer" href="#" data-page="home"><span class="brand-mark">F</span><span>fareline<span class="brand-period">.</span></span></a>
+      <a class="brand brand-footer" href="#" data-page="home" aria-label="Fareline home"><span class="brand-mark" aria-hidden="true">F</span><span>fareline<span class="brand-period">.</span></span></a>
       <span>Know the fare. Keep the receipt. Get a fair hearing.</span>
       <span>North South University &middot; CSE311L &middot; Team 06</span>
     </footer>

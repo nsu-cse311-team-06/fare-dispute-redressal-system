@@ -10,4 +10,3 @@ _site/
 # Private/local-only materials; never commit these files.
 private/
 docs/*.docx
-docs/*DEMO*GUIDE*

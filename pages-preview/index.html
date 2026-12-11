@@ -4,14 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102f2d">
-  <meta name="description" content="Fareline helps Dhaka passengers check stored bus fares, report fare disputes, and follow complaint decisions.">
-  <title>Fareline — Know the fare. Keep the receipt.</title>
+  <meta name="description" content="Explore Fareline, a PHP and MySQL public-transport fare dispute system: live Dhaka route fares, passenger case tracking, administrator review, and relational database design.">
+  <meta property="og:title" content="Fareline — Public Transport Fare Dispute Redressal">
+  <meta property="og:description" content="A live, database-backed fare lookup and passenger dispute workflow for Dhaka public transport.">
+  <title>Fareline — Public Transport Fare Dispute Redressal</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261211-live-db-01">
-  <script src="app.js?v=20261211-live-db-01" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261212-project-overview-01">
+  <script src="app.js?v=20261212-project-overview-01" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -29,8 +31,10 @@
       <nav class="primary-nav" id="primary-nav" aria-label="Main navigation">
         <a href="#how-it-works">How it works</a>
         <a href="#live-catalogue">Live catalogue</a>
+        <a href="#project-design">Database design</a>
         <a href="#for-passengers">For passengers</a>
         <a href="#for-admins">Administration</a>
+        <a href="#project-docs">Project documents</a>
         <a class="mobile-auth-link" href="https://fareline-production.up.railway.app/?auth=login">Sign in to Fareline ↗</a>
       </nav>
       <div class="header-actions">
@@ -132,7 +136,7 @@
             <span class="section-index">03 / LIVE PRODUCTION DATA</span>
             <h2>Current route examples</h2>
           </div>
-          <p>Every route name, stop name, and fare amount below is fetched from the live Fareline API, which queries the production MySQL database each time this page loads.</p>
+          <p>Route names, stop names, and the route-level full-route fare examples below are fetched from the live Fareline API. The detailed FARE table contains journey stop-pair records; this overview displays the grouped public catalogue response.</p>
         </div>
         <div class="fare-grid" id="liveFareCards" aria-live="polite" aria-busy="true">
           <article class="fare-card"><span class="fare-card-label">Live database query</span><h3>Loading fare records…</h3><div class="fare-stops">Connecting to MySQL</div></article>
@@ -145,9 +149,41 @@
       </div>
     </section>
 
+    <section class="section-wrap how-section" id="project-design">
+      <div class="section-heading">
+        <div>
+          <span class="section-index">04 / THE RELATIONAL MODEL</span>
+          <h2>One connected database</h2>
+        </div>
+        <p>Fare, route, passenger, and review information is represented as related MySQL records. The browser reads these records through the PHP API instead of maintaining a separate catalogue.</p>
+      </div>
+      <div class="steps-grid">
+        <article class="step-card">
+          <div class="step-top"><span>01 / TRANSPORT</span><span class="step-symbol" aria-hidden="true">↗</span></div>
+          <h3>Routes and stop order</h3>
+          <p>ROUTE and STOP are connected through ROUTE_STOP. The junction table preserves each stop's position along a route, so a fare journey must move forward through that sequence.</p>
+        </article>
+        <article class="step-card step-card-featured">
+          <div class="step-top"><span>02 / FARES</span><span class="step-symbol" aria-hidden="true">৳</span></div>
+          <h3>Effective fare records</h3>
+          <p>FARE stores an approved amount for a route, boarding stop, destination stop, and validity period. The passenger lookup returns the amount stored in MySQL.</p>
+        </article>
+        <article class="step-card">
+          <div class="step-top"><span>03 / CASES</span><span class="step-symbol" aria-hidden="true">✓</span></div>
+          <h3>Complaints and decisions</h3>
+          <p>COMPLAINT preserves the passenger's case. COMPLAINT_REVIEW stores administrator decisions separately, while the database trigger synchronizes the current case status.</p>
+        </article>
+      </div>
+      <div class="catalogue-note">
+        <span class="note-icon" aria-hidden="true">i</span>
+        <p>The canonical design contains 10 base tables, 4 views, 7 triggers, 6 named project indexes, and relational foreign-key constraints. ROUTE_STOP is the route/stop junction table.</p>
+        <a href="https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/blob/main/docs/PROJECT-TECHNICAL-DOCUMENTATION.md">Explore the schema ↗</a>
+      </div>
+    </section>
+
     <section class="section-wrap platform-section" id="for-passengers">
       <div class="platform-copy">
-        <span class="section-index">04 / FOR PASSENGERS</span>
+        <span class="section-index">05 / FOR PASSENGERS</span>
         <h2>Your journey details.<br><em>Your case history.</em></h2>
         <p>Fareline keeps the fare, journey, complaint, evidence references, and review updates linked. Sign in to manage your own cases and return to the same record when you need an update.</p>
         <ul class="check-list">
@@ -174,16 +210,53 @@
     <section class="admin-section" id="for-admins">
       <div class="section-wrap admin-inner">
         <div>
-          <span class="section-index">05 / FOR ADMINISTRATORS</span>
+          <span class="section-index">06 / FOR ADMINISTRATORS</span>
           <h2>Manage the network<br>behind the journey.</h2>
-          <p>The administrator workspace keeps transport data and complaint handling in one place, with changes saved to the production database.</p>
+          <p>The administrator workspace keeps transport master data and complaint handling in one place. Complaint details submitted by passengers are view-only to administrators; decisions are added separately through the Review workflow.</p>
           <a class="button button-lime" href="https://fareline-production.up.railway.app/?auth=login">Administrator sign in <span aria-hidden="true">↗</span></a>
         </div>
         <div class="admin-capabilities">
           <div><span>01</span><b>Routes and stops</b><small>Maintain route details and stop order.</small></div>
           <div><span>02</span><b>Operators and buses</b><small>Manage the operator and vehicle catalogue.</small></div>
           <div><span>03</span><b>Approved fares</b><small>Maintain fare amounts and effective dates.</small></div>
-          <div><span>04</span><b>Complaints and reports</b><small>Review cases, record decisions, and inspect summaries.</small></div>
+          <div><span>04</span><b>Complaints and reports</b><small>View passenger cases, append review decisions, and inspect database-backed summaries.</small></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="catalogue-section" id="project-docs">
+      <div class="section-wrap">
+        <div class="section-heading catalogue-heading">
+          <div>
+            <span class="section-index">07 / PROJECT RESOURCES</span>
+            <h2>Read how the system is built</h2>
+          </div>
+          <p>The repository keeps the original project material, current implementation notes, SQL practical, and technical documentation together with the running source code.</p>
+        </div>
+        <div class="steps-grid">
+          <article class="step-card">
+            <div class="step-top"><span>01 / SYSTEM</span><span class="step-symbol" aria-hidden="true">⌘</span></div>
+            <h3>Technical documentation</h3>
+            <p>Architecture, ten-table data model, relationships, triggers, API resources, access rules, data flow, deployment, and production audit notes.</p>
+            <a class="card-link" href="https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/blob/main/docs/PROJECT-TECHNICAL-DOCUMENTATION.md">Read technical docs <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="step-card step-card-featured">
+            <div class="step-top"><span>02 / DESIGN</span><span class="step-symbol" aria-hidden="true">◇</span></div>
+            <h3>Proposal and ERD</h3>
+            <p>Open the project proposal and submitted ERD/schema drawing, then compare the design with the implemented canonical SQL.</p>
+            <a class="card-link" href="https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/tree/main/docs">Browse project documents <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="step-card">
+            <div class="step-top"><span>03 / PRACTICAL</span><span class="step-symbol" aria-hidden="true">SQL</span></div>
+            <h3>Implementation and SQL guide</h3>
+            <p>Follow the walkthrough for live database CRUD, the XAMPP MySQL client practical, and the record of canonical versus production schema differences.</p>
+            <a class="card-link" href="https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system/blob/main/docs/PROJECT-IMPLEMENTATION-GUIDE.md">Open implementation guide <span aria-hidden="true">↗</span></a>
+          </article>
+        </div>
+        <div class="catalogue-note">
+          <span class="note-icon" aria-hidden="true">↗</span>
+          <p>Browse source code, SQL, automated tests, and the complete project document set in the public repository.</p>
+          <a href="https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system">Open GitHub repository</a>
         </div>
       </div>
     </section>
@@ -204,6 +277,7 @@
     <div class="footer-inner">
       <a class="brand footer-brand" href="#top"><span class="brand-mark" aria-hidden="true">F</span><span class="brand-word">fareline<span>.</span></span></a>
       <p>Know the fare. Keep the receipt. Get a fair hearing.</p>
+      <a href="https://github.com/nsu-cse311-team-06/fare-dispute-redressal-system">Source repository <span aria-hidden="true">↗</span></a>
       <a href="https://fareline-production.up.railway.app/">Live application <span aria-hidden="true">↗</span></a>
     </div>
     <div class="footer-bottom"><span>Public transport fare information and dispute tracking.</span><span>Live catalogue status: <b id="footerCatalogueStatus">Connecting…</b></span></div>

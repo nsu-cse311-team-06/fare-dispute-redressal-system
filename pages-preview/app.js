@@ -186,7 +186,7 @@
         "Live MySQL query successful: " +
           routes.length.toLocaleString("en-BD") + " routes, " +
           stops.length.toLocaleString("en-BD") + " stops, and " +
-          fares.length.toLocaleString("en-BD") + " active full-route fare records. " +
+          fares.length.toLocaleString("en-BD") + " active route-level full-route fare summaries. " +
           "This page checks again every 30 seconds while open."
       );
     } catch (error) {

@@ -32,8 +32,6 @@ def main() -> None:
         "The database could not be reached",
         "Unable to load",
         "GitHub Pages is a visual preview",
-        "Fareline_CSE311L_Team06_Viva_Guide",
-        "VIVA-DEMO-GUIDE",
         "Approved ERD",
         "Team 06",
         "__ROUTE_COUNT__",
@@ -50,6 +48,12 @@ def main() -> None:
     assert "auth=login" in html and "auth=register" in html
     assert "How Fareline works" in html
     assert "Current route examples" in html
+    assert 'id="project-design"' in html, "The Pages overview must describe the relational model"
+    assert 'id="project-docs"' in html, "The Pages overview must link to project documentation"
+    assert "PROJECT-TECHNICAL-DOCUMENTATION.md" in html
+    assert "PROJECT-IMPLEMENTATION-GUIDE.md" in html
+    assert "view-only to administrators" in html, "Admin complaint permissions must be described accurately"
+    assert "COMPLAINT_REVIEW" in html, "The review-history model must be described"
     assert "fetch(" in js, "The Pages overview must query the API at runtime"
     assert "https://fareline-production.up.railway.app/api.php?path=" in js
     for resource in ('fetchItems("routes")', 'fetchItems("stops")', 'fetchItems("fares")'):

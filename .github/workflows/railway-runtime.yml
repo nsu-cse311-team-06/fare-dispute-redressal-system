@@ -24,6 +24,7 @@ jobs:
           node --check public/app.js
           ./scripts/test-auth-ui.ps1
           python scripts/test-admin-readonly.py
+          python scripts/test-admin-case-review.py
           python scripts/test-email-uniqueness.py
           python -m py_compile scripts/build-pages-preview.py scripts/check-text-encoding.py
 

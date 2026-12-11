@@ -48,9 +48,8 @@ try {
         $data = request_data();
         $name = required_string($data, 'full_name', 100);
         $email = filter_var(trim(input_text($data['email'] ?? '', 'email')), FILTER_VALIDATE_EMAIL);
-        $phone = required_string($data, 'phone', 15);
-        $password = input_text($data['password'] ?? '', 'password');
-        $confirmPassword = input_text($data['confirm_password'] ?? '', 'confirm_password');
+        $phone = required_bd_phone($data);
+        $password = validated_password_pair($data);
         if ($email === false || mb_strlen($email) > 100) {
             throw new InvalidArgumentException('Enter a valid email address.');
         }
@@ -58,18 +57,6 @@ try {
         if (!preg_match('/^01[3-9][0-9]{8}$/', $phone)) {
             throw new InvalidArgumentException('Enter a valid 11-digit Bangladesh mobile number starting with 013 to 019.');
         }
-        $passwordLength = mb_strlen($password, 'UTF-8');
-        if ($passwordLength < 8 || $passwordLength > 64) {
-            throw new InvalidArgumentException('Password must be between 8 and 64 characters.');
-        }
-        if (!preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password)
-            || !preg_match('/[0-9]/', $password) || !preg_match('/[^A-Za-z0-9]/', $password)) {
-            throw new InvalidArgumentException('Use at least one uppercase letter, one lowercase letter, one number, and one special character.');
-        }
-        if ($confirmPassword === '' || !hash_equals($password, $confirmPassword)) {
-            throw new InvalidArgumentException('The password and confirmation do not match.');
-        }
-
         $pdo = database();
         $existingEmail = $pdo->prepare('SELECT user_id FROM `USER` WHERE email = ? LIMIT 1');
         $existingEmail->execute([$email]);
@@ -749,6 +736,7 @@ try {
         $fields = match ($resource) {
             'operators' => [
                 'operator_name' => required_string($data, 'operator_name', 100),
+                'license_no' => required_string($data, 'license_no', 50),
                 'contact_phone' => optional_string($data, 'contact_phone', 15),
                 'status' => input_text($data['status'] ?? 'Active', 'status'),
             ],
@@ -762,7 +750,7 @@ try {
                 'area' => optional_string($data, 'area', 100),
             ],
             'buses' => [
-                'bus_number' => optional_string($data, 'bus_number', 20),
+                'bus_number' => required_string($data, 'bus_number', 20),
                 'bus_type' => optional_string($data, 'bus_type', 30),
                 'operator_id' => positive_int($data['operator_id'] ?? null, 'operator_id'),
             ],
@@ -797,6 +785,104 @@ try {
 
         if ($resource === 'fares') {
             $fields['managed_by'] = (int)$_SESSION['user']['user_id'];
+        }
+
+        // Serialize Admin fare writes by locking the route row in a transaction.
+        // The FARE triggers perform the invariant check but intentionally contain
+        // no locking reads, because MySQL can reject locks on tables used by the
+        // statement that invoked a trigger (including bulk INSERT ... SELECT).
+        if ($resource === 'fares' && $method === 'POST' && $id === null) {
+            try {
+                $pdo->beginTransaction();
+                lock_fare_routes($pdo, [$fields['route_id']]);
+                assert_fare_period_available(
+                    $pdo,
+                    $fields['route_id'],
+                    $fields['from_stop_id'],
+                    $fields['to_stop_id'],
+                    $fields['effective_from'],
+                    $fields['effective_to']
+                );
+
+                $columns = array_keys($fields);
+                $placeholders = implode(', ', array_fill(0, count($columns), '?'));
+                $quotedColumns = implode(', ', array_map(static fn(string $column): string => chr(96) . $column . chr(96), $columns));
+                $statement = $pdo->prepare(
+                    "INSERT INTO FARE ({$quotedColumns}) VALUES ({$placeholders})"
+                );
+                $statement->execute(array_values($fields));
+                $newFareId = (int)$pdo->lastInsertId();
+                $pdo->commit();
+                json_response(['created' => true, 'id' => $newFareId], 201);
+            } catch (Throwable $exception) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $exception;
+            }
+        }
+
+        if ($resource === 'fares' && $method === 'PUT' && $id !== null) {
+            try {
+                $pdo->beginTransaction();
+
+                // Read the current route, then lock both route rows in a stable
+                // order before locking the FARE row. This gives inserts/updates
+                // one route-first lock order and avoids a fare-row/route-row cycle.
+                $routeLookup = $pdo->prepare(
+                    'SELECT route_id FROM FARE WHERE fare_id = ?'
+                );
+                $routeLookup->execute([(int)$id]);
+                $oldRouteId = $routeLookup->fetchColumn();
+                if ($oldRouteId === false) {
+                    $pdo->rollBack();
+                    json_response(['error' => 'That record was not found.'], 404);
+                }
+
+                lock_fare_routes($pdo, [(int)$oldRouteId, $fields['route_id']]);
+
+                // Re-read the target as a current locking read after route locks.
+                // If another administrator moved it while we were waiting, abort
+                // and ask the caller to refresh rather than locking the wrong route.
+                $existingFare = $pdo->prepare(
+                    'SELECT route_id FROM FARE WHERE fare_id = ? FOR UPDATE'
+                );
+                $existingFare->execute([(int)$id]);
+                $lockedRouteId = $existingFare->fetchColumn();
+                if ($lockedRouteId === false) {
+                    $pdo->rollBack();
+                    json_response(['error' => 'That record was not found.'], 404);
+                }
+                if ((int)$lockedRouteId !== (int)$oldRouteId) {
+                    throw new InvalidArgumentException(
+                        'This fare was changed by another administrator. Refresh the fare list and try again.'
+                    );
+                }
+
+                assert_fare_period_available(
+                    $pdo,
+                    $fields['route_id'],
+                    $fields['from_stop_id'],
+                    $fields['to_stop_id'],
+                    $fields['effective_from'],
+                    $fields['effective_to'],
+                    (int)$id
+                );
+
+                $columns = array_keys($fields);
+                $assignments = implode(', ', array_map(static fn(string $column): string => chr(96) . $column . chr(96) . ' = ?', $columns));
+                $statement = $pdo->prepare(
+                    "UPDATE FARE SET {$assignments} WHERE fare_id = ?"
+                );
+                $statement->execute([...array_values($fields), (int)$id]);
+                $pdo->commit();
+                json_response(['updated' => true]);
+            } catch (Throwable $exception) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $exception;
+            }
         }
 
         if ($method === 'POST' && $id === null) {

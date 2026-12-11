@@ -33,6 +33,12 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
+      - name: Verify submitted ERD nullability and application phone validation
+        run: python3 scripts/test-erd-nullability.py
+
+      - name: Verify FARE validity-period guards
+        run: python3 scripts/test-fare-validity.py
+
       - name: Install MySQL client
         run: |
           sudo apt-get update

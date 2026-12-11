@@ -1,7 +1,7 @@
 -- =====================================================================
 -- CSE311L | Team 06 | Section 3
 -- Project: Public Transport Fare Dispute Redressal System
--- Database script (Compatible with MySQL 8.0.16+ and MariaDB 10.4+)
+-- Database script (validated with MySQL 8.4; see README for local requirements)
 -- Contents: Schema, Constraints, Triggers, Views, Sample Data, Test Queries
 -- =====================================================================
 
@@ -21,7 +21,7 @@ CREATE TABLE `USER` (
     full_name      VARCHAR(100) NOT NULL,
     email          VARCHAR(100) NOT NULL,
     password_hash  VARCHAR(255) NOT NULL,
-    phone          VARCHAR(15) NOT NULL,
+    phone          VARCHAR(15) NULL,
     role           ENUM('Passenger','Admin') NOT NULL DEFAULT 'Passenger',
     created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT pk_user PRIMARY KEY (user_id),
@@ -32,7 +32,7 @@ CREATE TABLE `USER` (
 CREATE TABLE BUS_OPERATOR (
     operator_id    INT AUTO_INCREMENT,
     operator_name  VARCHAR(100) NOT NULL,
-    license_no     VARCHAR(50)  NULL,
+    license_no     VARCHAR(50)  NOT NULL,
     contact_phone  VARCHAR(15),
     status         ENUM('Active','Suspended') NOT NULL DEFAULT 'Active',
     CONSTRAINT pk_operator PRIMARY KEY (operator_id),
@@ -42,7 +42,7 @@ CREATE TABLE BUS_OPERATOR (
 -- 1.3 BUS: individual bus belonging to an operator
 CREATE TABLE BUS (
     bus_id       INT AUTO_INCREMENT,
-    bus_number   VARCHAR(20) NULL,
+    bus_number   VARCHAR(20) NOT NULL,
     bus_type     VARCHAR(30),
     operator_id  INT NOT NULL,
     CONSTRAINT pk_bus PRIMARY KEY (bus_id),
@@ -82,11 +82,11 @@ CREATE TABLE ROUTE_STOP (
         ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_rs_stop FOREIGN KEY (stop_id)
         REFERENCES STOP (stop_id)
-        ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT chk_rs_order CHECK (stop_order > 0)
+        ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 
 -- 1.7 FARE: approved fare between boarding and destination stops on a route
+-- Effective-date endpoints are inclusive; ranges must be valid and must not overlap per route segment.
 CREATE TABLE FARE (
     fare_id         INT AUTO_INCREMENT,
     route_id        INT NOT NULL,
@@ -96,8 +96,7 @@ CREATE TABLE FARE (
     effective_from  DATE NOT NULL,
     effective_to    DATE NULL,                 -- NULL = currently active
     managed_by      INT NOT NULL,              -- Admin who recorded this fare
-    -- Note: from_stop_id <> to_stop_id is enforced by triggers (MySQL does not allow a
-    -- CHECK on FK columns that use ON UPDATE CASCADE).
+    -- Distinct boarding and destination stops are enforced by the FARE insert/update triggers below.
     CONSTRAINT pk_fare PRIMARY KEY (fare_id),
     CONSTRAINT uq_fare UNIQUE (route_id, from_stop_id, to_stop_id, effective_from),
     CONSTRAINT fk_fare_route FOREIGN KEY (route_id)
@@ -113,7 +112,7 @@ CREATE TABLE FARE (
         REFERENCES `USER` (user_id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT chk_fare_amount CHECK (approved_fare >= 0),
-    CONSTRAINT chk_fare_dates  CHECK (effective_to IS NULL OR effective_to >= effective_from)
+    CONSTRAINT chk_fare_dates CHECK (effective_to IS NULL OR effective_to >= effective_from)
 ) ENGINE=InnoDB;
 
 -- 1.8 COMPLAINT: passenger overcharge reports
@@ -194,6 +193,27 @@ CREATE TRIGGER trg_fare_bi
 BEFORE INSERT ON FARE
 FOR EACH ROW
 BEGIN
+    DECLARE v_overlapping_fare_id INT DEFAULT NULL;
+
+    -- Keep the trigger free of locking reads: MySQL can reject locks against
+    -- a table already read by the statement that caused this trigger to run.
+    -- The PHP Admin API serializes normal fare writes by locking the route row.
+    SET v_overlapping_fare_id = (
+        SELECT existing_fare.fare_id
+        FROM FARE existing_fare
+        WHERE existing_fare.route_id = NEW.route_id
+          AND existing_fare.from_stop_id = NEW.from_stop_id
+          AND existing_fare.to_stop_id = NEW.to_stop_id
+          AND (NEW.effective_to IS NULL OR existing_fare.effective_from <= NEW.effective_to)
+          AND (existing_fare.effective_to IS NULL OR existing_fare.effective_to >= NEW.effective_from)
+        LIMIT 1
+    );
+
+    IF v_overlapping_fare_id IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Fare validity periods cannot overlap for the same route segment';
+    END IF;
+
     IF NEW.from_stop_id = NEW.to_stop_id THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Boarding stop and destination stop must be different';
@@ -221,6 +241,27 @@ CREATE TRIGGER trg_fare_bu
 BEFORE UPDATE ON FARE
 FOR EACH ROW
 BEGIN
+    DECLARE v_overlapping_fare_id INT DEFAULT NULL;
+
+    -- Exclude the row being changed. The PHP Admin API serializes fare writes
+    -- by locking affected ROUTE rows before it performs its overlap check.
+    SET v_overlapping_fare_id = (
+        SELECT existing_fare.fare_id
+        FROM FARE existing_fare
+        WHERE existing_fare.fare_id <> OLD.fare_id
+          AND existing_fare.route_id = NEW.route_id
+          AND existing_fare.from_stop_id = NEW.from_stop_id
+          AND existing_fare.to_stop_id = NEW.to_stop_id
+          AND (NEW.effective_to IS NULL OR existing_fare.effective_from <= NEW.effective_to)
+          AND (existing_fare.effective_to IS NULL OR existing_fare.effective_to >= NEW.effective_from)
+        LIMIT 1
+    );
+
+    IF v_overlapping_fare_id IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Fare validity periods cannot overlap for the same route segment';
+    END IF;
+
     IF NEW.from_stop_id = NEW.to_stop_id THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Boarding stop and destination stop must be different';
@@ -414,16 +455,16 @@ INSERT INTO `USER` (full_name, email, password_hash, phone, role) VALUES
 
 -- 5.2 Bus Operators
 INSERT INTO BUS_OPERATOR (operator_name, license_no, contact_phone, status) VALUES
-('Raida Paribahan',   NULL, '01911000001', 'Active'),
-('Balaka Transport',  NULL, '01911000002', 'Active'),
-('Anabil Enterprise', NULL, '01911000003', 'Active');
+('Raida Paribahan',   'UNVERIFIED-OP-000001', '01911000001', 'Active'),
+('Balaka Transport',  'UNVERIFIED-OP-000002', '01911000002', 'Active'),
+('Anabil Enterprise', 'UNVERIFIED-OP-000003', '01911000003', 'Active');
 
 -- 5.3 Buses
 INSERT INTO BUS (bus_number, bus_type, operator_id) VALUES
-(NULL, 'Local',   1),
-(NULL, 'AC',      1),
-(NULL, 'Local',   2),
-(NULL, 'Express', 3);
+('UNVERIFIED-BUS-00001', 'Local',   1),
+('UNVERIFIED-BUS-00002', 'AC',      1),
+('UNVERIFIED-BUS-00003', 'Local',   2),
+('UNVERIFIED-BUS-00004', 'Express', 3);
 
 -- 5.4 Routes
 INSERT INTO ROUTE (route_name, origin, destination) VALUES
@@ -513,7 +554,7 @@ INSERT INTO COMPLAINT_REVIEW (complaint_id, admin_id, decision, remarks) VALUES
 -- =====================================================================
 -- All persistent records below use only the ten tables and columns in the ERD.
 -- Source route and fare rows are consolidated here; no secondary population SQL is required.
--- Unknown bus registration and operator licence values remain NULL rather than being fabricated.
+-- Required bus registration and operator licence columns use explicit, unique UNVERIFIED placeholders when official identifiers are absent.
 
 -- >>> docker/course-population.sql (consolidated) >>>
 -- Additive, repeatable population of all ten approved tables.
@@ -612,24 +653,30 @@ UPDATE ROUTE r LEFT JOIN ROUTE existing ON existing.route_name='Cantonment: Mirp
 UPDATE ROUTE r LEFT JOIN ROUTE existing ON existing.route_name='Champion: Vashantek to Gabtoli' AND existing.route_id<>r.route_id SET r.route_name='Champion: Vashantek to Gabtoli' WHERE r.origin='Vashantek' AND r.destination='Gabtoli' AND r.route_name LIKE 'Champion%' AND existing.route_id IS NULL;
 UPDATE ROUTE r LEFT JOIN ROUTE existing ON existing.route_name='City Link: Chittagong Road to Ghatar Char' AND existing.route_id<>r.route_id SET r.route_name='City Link: Chittagong Road to Ghatar Char' WHERE r.origin='Chittagong Road' AND r.destination='Ghatar Char' AND r.route_name LIKE 'City Link%' AND existing.route_id IS NULL;
 UPDATE ROUTE r LEFT JOIN ROUTE existing ON existing.route_name='D Link: Fulbaria to Dhamra' AND existing.route_id<>r.route_id SET r.route_name='D Link: Fulbaria to Dhamra' WHERE r.origin='Fulbaria' AND r.destination='Dhamra' AND r.route_name LIKE 'D Link%' AND existing.route_id IS NULL;
--- Internal synthetic accounts are non-login fixtures. The reserved all-zero phone value is deliberately non-routable and exists only to satisfy USER.phone NOT NULL.
-INSERT IGNORE INTO `USER` (full_name,email,password_hash,phone,role) VALUES ('Fareline Data Administration','fareline-data-admin@example.invalid','!non-login-system-record','00000000000','Admin');
+-- Internal synthetic accounts are non-login fixtures with no contact number. USER.phone remains nullable as specified by the submitted ERD; public passenger registration validates a phone number in the PHP API.
+INSERT IGNORE INTO `USER` (full_name,email,password_hash,phone,role) VALUES ('Fareline Data Administration','fareline-data-admin@example.invalid','!non-login-system-record',NULL,'Admin');
 SET @fareline_admin_id := (SELECT user_id FROM `USER` WHERE email='fareline-data-admin@example.invalid' LIMIT 1);
 INSERT IGNORE INTO `USER` (full_name,email,password_hash,phone,role) VALUES
-('Afsana Rahman','passenger01@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Mahmudul Hasan','passenger02@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Nusrat Jahan','passenger03@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Tanvir Ahmed','passenger04@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Sadia Akter','passenger05@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Imran Hossain','passenger06@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Farzana Islam','passenger07@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Rakibul Karim','passenger08@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Maliha Chowdhury','passenger09@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Sabbir Ahmed','passenger10@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Nabila Sultana','passenger11@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Raihan Kabir','passenger12@example.invalid','!non-login-course-record','00000000000','Passenger');
-UPDATE BUS_OPERATOR SET license_no=NULL WHERE license_no LIKE 'DIR-DHK-OP-%';
-UPDATE BUS SET bus_number=NULL WHERE bus_number LIKE 'FLEET-DHK-%';
+('Afsana Rahman','passenger01@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Mahmudul Hasan','passenger02@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Nusrat Jahan','passenger03@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Tanvir Ahmed','passenger04@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Sadia Akter','passenger05@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Imran Hossain','passenger06@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Farzana Islam','passenger07@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Rakibul Karim','passenger08@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Maliha Chowdhury','passenger09@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Sabbir Ahmed','passenger10@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Nabila Sultana','passenger11@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Raihan Kabir','passenger12@example.invalid','!non-login-course-record',NULL,'Passenger');
+-- Imported transport sources do not publish verified licence or registration numbers.
+-- Keep the ERD-required columns populated with clearly marked non-official placeholders.
+UPDATE BUS_OPERATOR
+   SET license_no=CONCAT('UNVERIFIED-OP-', LPAD(operator_id, 6, '0'))
+ WHERE license_no LIKE 'DIR-DHK-OP-%';
+UPDATE BUS
+   SET bus_number=CONCAT('UNVERIFIED-BUS-', LPAD(bus_id, 5, '0'))
+ WHERE bus_number LIKE 'FLEET-DHK-%';
 CREATE TEMPORARY TABLE tmp_course_operators(operator_name VARCHAR(100) PRIMARY KEY,contact_phone VARCHAR(15),status VARCHAR(20)) ENGINE=InnoDB;
 INSERT INTO tmp_course_operators(operator_name,contact_phone,status) VALUES
 ('Achim Paribahan',NULL,'Active'),
@@ -683,7 +730,12 @@ INSERT INTO tmp_course_operators(operator_name,contact_phone,status) VALUES
 ('ETC Transport',NULL,'Active'),
 ('Everest Paribahan',NULL,'Active');
 INSERT INTO BUS_OPERATOR(operator_name,license_no,contact_phone,status)
-SELECT t.operator_name,NULL,t.contact_phone,t.status FROM tmp_course_operators t
+SELECT t.operator_name,
+       CONCAT('UNVERIFIED-OP-', LPAD(
+           (SELECT COALESCE(MAX(operator_id),0) FROM BUS_OPERATOR)
+           + ROW_NUMBER() OVER (ORDER BY t.operator_name), 6, '0')),
+       t.contact_phone,t.status
+FROM tmp_course_operators t
 WHERE NOT EXISTS(SELECT 1 FROM BUS_OPERATOR bo WHERE LOWER(TRIM(bo.operator_name))=LOWER(TRIM(t.operator_name)));
 DROP TEMPORARY TABLE tmp_course_operators;
 CREATE TEMPORARY TABLE tmp_course_buses(operator_name VARCHAR(100) PRIMARY KEY,bus_type VARCHAR(30) NOT NULL) ENGINE=InnoDB;
@@ -738,8 +790,12 @@ INSERT INTO tmp_course_buses(operator_name,bus_type) VALUES
 ('ETC','City Bus'),
 ('ETC Transport','Sitting Service'),
 ('Everest Paribahan','City Bus');
+SET @next_course_bus_id := (SELECT COALESCE(MAX(bus_id),0) FROM BUS);
 INSERT INTO BUS(bus_number,bus_type,operator_id)
-SELECT NULL,t.bus_type,bo.operator_id FROM tmp_course_buses t
+SELECT CONCAT('UNVERIFIED-BUS-', LPAD(
+           @next_course_bus_id + ROW_NUMBER() OVER (ORDER BY bo.operator_id), 5, '0')),
+       t.bus_type,bo.operator_id
+FROM tmp_course_buses t
 JOIN BUS_OPERATOR bo ON LOWER(TRIM(bo.operator_name))=LOWER(TRIM(t.operator_name))
 WHERE NOT EXISTS(SELECT 1 FROM BUS b WHERE b.operator_id=bo.operator_id);
 DROP TEMPORARY TABLE tmp_course_buses;

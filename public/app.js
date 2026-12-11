@@ -28,9 +28,10 @@ const resourceConfig = {
   operators: {
     label: "Operators",
     singular: "operator",
-    columns: ["operator_name", "contact_phone", "status", "bus_count"],
+    columns: ["operator_name", "license_no", "contact_phone", "status", "bus_count"],
     fields: [
       { key: "operator_name", label: "Operator name", required: true, maxLength: 100 },
+      { key: "license_no", label: "Operator licence number", required: true, maxLength: 50 },
       { key: "contact_phone", label: "Contact phone", type: "tel", maxLength: 15 },
       { key: "status", label: "Status", type: "select", options: ["Active", "Suspended"] },
     ],
@@ -61,7 +62,7 @@ const resourceConfig = {
     columns: ["operator_name", "bus_number", "bus_type"],
     description: "Register each vehicle separately so passengers can select the actual bus they travelled on.",
     fields: [
-      { key: "bus_number", label: "Registration number", maxLength: 20 },
+      { key: "bus_number", label: "Registration number", required: true, maxLength: 20 },
       { key: "bus_type", label: "Bus type", maxLength: 30 },
       { key: "operator_id", label: "Operator", type: "lookup", lookup: "operators", valueKey: "operator_id", textKey: "operator_name", required: true },
     ],
@@ -110,8 +111,13 @@ function money(value) {
   return `৳${Number(value || 0).toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function displayIdentifier(value) {
+  const identifier = String(value || "").trim();
+  return identifier.startsWith("UNVERIFIED-") ? "Not verified" : identifier;
+}
+
 function busLabel(bus) {
-  const registration = String(bus.bus_number || "").trim();
+  const registration = displayIdentifier(bus.bus_number);
   const type = String(bus.bus_type || "").trim();
   const details = [registration, type].filter(Boolean).join(" · ");
   const operator = String(bus.operator_name || "Operator").trim();
@@ -793,7 +799,7 @@ function manageTable(config, rows) {
     route_name: "Route", origin: "Origin", destination: "Destination", stop_count: "Stops",
     active_fare_count: "Active fares", required_fare_count: "Required fares", missing_pair_count: "Missing fares",
     readiness: "Setup status", stop_name: "Stop", area: "Area", route_count: "Routes",
-    bus_number: "Registration number", bus_type: "Bus type", boarding_stop: "Boarding stop",
+    bus_number: "Registration number", license_no: "Operator licence", bus_type: "Bus type", boarding_stop: "Boarding stop",
     destination_stop: "Destination stop", approved_fare: "Fare (BDT)", effective_from: "Effective from",
     effective_to: "Effective to", stop_order: "Sequence number",
   };
@@ -810,7 +816,7 @@ function manageTable(config, rows) {
           const badgeClass = readiness === "Ready" ? "status-resolved" : "status-review";
           return `<td><span class="status ${badgeClass}">${escapeHtml(readiness)}</span></td>`;
         }
-        const value = key === "approved_fare" ? money(row[key]) : (row[key] ?? "—");
+        const value = key === "approved_fare" ? money(row[key]) : ["bus_number", "license_no"].includes(key) ? (displayIdentifier(row[key]) || "—") : (row[key] ?? "—");
         return `<td>${escapeHtml(value)}</td>`;
       }).join("")}
       <td><div class="row-actions"><button class="button button-quiet" type="button" aria-label="Edit ${escapeHtml(config.singular)}: ${escapeHtml(rowLabel)}" data-action="edit-resource" data-resource="${state.manageResource}" data-id="${idField ? row[idField] : rowId(row)}">Edit</button>
@@ -951,7 +957,7 @@ async function openComplaintEditor(id) {
 async function openComplaintViewer(id) {
   const { item } = await request(`complaints/${id}`);
   const journeyTime = item.journey_time ? String(item.journey_time).slice(0, 5) : "Not recorded";
-  const bus = [item.bus_number, item.bus_type].filter(Boolean).join(" - ") || String(item.bus_id);
+  const bus = [displayIdentifier(item.bus_number), item.bus_type].filter(Boolean).join(" - ") || String(item.bus_id);
   const details = [
     ["Tracking number", item.tracking_number],
     ["Passenger", `${item.passenger_name} (${item.passenger_email})`],

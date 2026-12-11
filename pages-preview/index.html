@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261211-live-db-01">
+  <script src="app.js?v=20261211-live-db-01" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -52,7 +52,7 @@
         </div>
         <div class="hero-proof">
           <span class="proof-icon" aria-hidden="true">✓</span>
-          <span>This overview is refreshed from Fareline’s production route and fare catalogue.</span>
+          <span>Route totals and fare examples are queried from the production database when this page opens.</span>
         </div>
       </div>
 
@@ -76,22 +76,22 @@
         </div>
         <div class="fare-ticket">
           <div>
-            <span class="ticket-label">Example stored fare</span>
-            <strong class="ticket-route">Gabtoli <span>→</span> Demra Staff Quarter</strong>
-            <span class="ticket-source">Achim Paribahan · Full-route reference</span>
+            <span class="ticket-label">Stored fare from MySQL</span>
+            <strong class="ticket-route"><span id="heroFareBoarding">Loading…</span><span aria-hidden="true">→</span><span id="heroFareDestination">Loading…</span></strong>
+            <span class="ticket-source" id="heroFareRouteName">Connecting to the production database</span>
           </div>
-          <div class="ticket-price"><small>BDT</small><strong>Tk __HERO_FARE__</strong></div>
+          <div class="ticket-price"><small>BDT</small><strong id="heroFarePrice">—</strong></div>
         </div>
-        <div class="visual-footnote">A sample record from the current production catalogue.</div>
+        <div class="visual-footnote" id="heroFareDate" aria-live="polite">Waiting for live fare records</div>
       </div>
     </section>
 
     <section class="stats-band" aria-label="Live catalogue figures">
       <div class="stats-inner">
         <div class="stat-intro"><span class="section-index">01 / THE CATALOGUE</span><strong>Real route data.<br>One place to check.</strong></div>
-        <div class="stat"><strong>__ROUTE_COUNT__</strong><span>Available routes</span></div>
-        <div class="stat"><strong>__STOP_COUNT__</strong><span>Bus stops listed</span></div>
-        <div class="stat stat-note"><span class="stat-mark">↗</span><span>Catalogue snapshot<br><b>__SNAPSHOT_DATE__</b></span></div>
+        <div class="stat"><strong id="liveRouteCount">—</strong><span>Available routes</span></div>
+        <div class="stat"><strong id="liveStopCount">—</strong><span>Bus stops listed</span></div>
+        <div class="stat stat-note"><span class="stat-mark">↗</span><span>Database connection<br><b id="catalogueUpdated">Connecting…</b></span></div>
       </div>
     </section>
 
@@ -132,14 +132,14 @@
             <span class="section-index">03 / LIVE PRODUCTION DATA</span>
             <h2>Current route examples</h2>
           </div>
-          <p>These route names and full-route reference fares are read from the live Fareline API when this page is published.</p>
+          <p>Every route name, stop name, and fare amount below is fetched from the live Fareline API, which queries the production MySQL database each time this page loads.</p>
         </div>
-        <div class="fare-grid">
-          __FARE_CARDS__
+        <div class="fare-grid" id="liveFareCards" aria-live="polite" aria-busy="true">
+          <article class="fare-card"><span class="fare-card-label">Live database query</span><h3>Loading fare records…</h3><div class="fare-stops">Connecting to MySQL</div></article>
         </div>
         <div class="catalogue-note">
           <span class="note-icon" aria-hidden="true">i</span>
-          <p>Displayed examples are fare records for the first-to-last stop pair on each route. Use the live fare lookup for a specific boarding and destination pair.</p>
+          <p id="catalogueStatus" role="status" aria-live="polite">Loading the current route, stop, and fare records from the production database.</p>
           <a href="https://fareline-production.up.railway.app/">Check a journey <span aria-hidden="true">↗</span></a>
         </div>
       </div>
@@ -206,7 +206,7 @@
       <p>Know the fare. Keep the receipt. Get a fair hearing.</p>
       <a href="https://fareline-production.up.railway.app/">Live application <span aria-hidden="true">↗</span></a>
     </div>
-    <div class="footer-bottom"><span>Public transport fare information and dispute tracking.</span><span>Catalogue last refreshed: __SNAPSHOT_DATE__</span></div>
+    <div class="footer-bottom"><span>Public transport fare information and dispute tracking.</span><span>Live catalogue status: <b id="footerCatalogueStatus">Connecting…</b></span></div>
   </footer>
 </body>
 </html>

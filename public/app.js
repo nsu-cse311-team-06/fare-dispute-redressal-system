@@ -1195,6 +1195,9 @@ document.addEventListener("submit", async (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  const manageForm = event.target.closest("#manageForm");
+  if (manageForm) manageForm.dataset.dirty = "true";
+
   if (event.target.closest("#manageForm") && event.target.name === "route_id" && state.manageResource === "fares") {
     refreshManageFareStops();
   } else if (event.target.closest("#manageForm") && event.target.name === "from_stop_id" && state.manageResource === "fares") {
@@ -1211,6 +1214,9 @@ document.addEventListener("change", (event) => {
 });
 
 document.addEventListener("input", (event) => {
+  const manageForm = event.target.closest("#manageForm");
+  if (manageForm) manageForm.dataset.dirty = "true";
+
   if (event.target.id === "manageSearch") {
     const query = event.target.value.toLowerCase();
     event.target.closest(".panel").querySelectorAll("tbody tr").forEach((row) => {
@@ -1281,4 +1287,60 @@ async function initialize() {
   await render();
 }
 
-initialize();
+let catalogueRefreshInFlight = false;
+
+async function refreshLiveCatalogue() {
+  if (isGitHubPages || !state.connection || catalogueRefreshInFlight) return;
+  catalogueRefreshInFlight = true;
+
+  try {
+    const [routes, routeStops, stops, fares, buses] = await Promise.all([
+      request("routes"),
+      request("route-stops"),
+      request("stops"),
+      request("fares"),
+      request("buses"),
+    ]);
+
+    state.routes = routes.items;
+    state.routeStops = routeStops.items;
+    state.stops = stops.items;
+    state.fares = fares.items;
+    state.buses = buses.items;
+
+    lookupPromises.routeData = Promise.resolve(true);
+    lookupPromises.fares = Promise.resolve(state.fares);
+    lookupPromises.stops = Promise.resolve(state.stops);
+    lookupPromises.buses = Promise.resolve(state.buses);
+
+    if (state.page === "home" || state.page === "fares" ||
+        (state.page === "admin" && state.adminTab === "overview")) {
+      await render();
+    } else if (state.page === "admin" && state.adminTab === "manage") {
+      const form = $("#manageForm");
+      const search = $("#manageSearch");
+      const editing = Boolean(form && (
+        form.elements.record_id?.value ||
+        form.dataset.dirty === "true" ||
+        document.activeElement === search ||
+        (search && search.value.trim() !== "")
+      ));
+      if (!editing) await render();
+    }
+  } catch (error) {
+    console.warn("Fareline background database refresh failed:", error.message);
+  } finally {
+    catalogueRefreshInFlight = false;
+  }
+}
+
+initialize().then(() => {
+  if (isGitHubPages) return;
+  window.setInterval(() => {
+    if (!document.hidden) refreshLiveCatalogue();
+  }, 30000);
+  window.addEventListener("focus", refreshLiveCatalogue);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshLiveCatalogue();
+  });
+});

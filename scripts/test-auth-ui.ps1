@@ -6,6 +6,8 @@ $css = Get-Content (Join-Path $root "public\styles.css") -Raw
 $index = Get-Content (Join-Path $root "public\index.html") -Raw
 $favicon = Get-Content (Join-Path $root "public\favicon.svg") -Raw
 $builder = Get-Content (Join-Path $root "scripts\build-pages-preview.py") -Raw
+$pagesApp = Get-Content (Join-Path $root "pages-preview\app.js") -Raw
+$pagesIndex = Get-Content (Join-Path $root "pages-preview\index.html") -Raw
 $entrypoint = Get-Content (Join-Path $root "docker\entrypoint.sh") -Raw
 
 $checks = @(
@@ -136,11 +138,29 @@ if ($pagesFaviconIncluded) {
 $pagesOverviewAssets = ($builder -match 'SOURCE / "index\.html"') -and
     ($builder -match 'shutil\.copy2\(SOURCE / "styles\.css", SITE / "styles\.css"\)') -and
     ($builder -match 'shutil\.copy2\(SOURCE / "app\.js", SITE / "app\.js"\)') -and
-    ($builder -match 'shutil\.copy2\(SNAPSHOT, SITE / "live-data\.json"\)')
+    ($builder -match 'shutil\.copy2\(ROOT / "public" / "favicon\.svg", SITE / "favicon\.svg"\)') -and
+    ($pagesApp -match 'fetch\(API_BASE') -and
+    ($pagesApp -match 'fetchItems\("routes"\)') -and
+    ($pagesApp -match 'fetchItems\("stops"\)') -and
+    ($pagesApp -match 'fetchItems\("fares"\)') -and
+    ($pagesApp -match 'setInterval\(refreshCatalogue, 30000\)') -and
+    ($pagesIndex -notmatch 'Achim Paribahan|Tk 63\.18|__FARE_CARDS__') -and
+    ($builder -notmatch 'shutil\.copy2\([^\r\n]*live-data\.json')
 if ($pagesOverviewAssets) {
-    Write-Host "PASS  Pages builder publishes the dedicated overview and catalogue snapshot" -ForegroundColor Green
+    Write-Host "PASS  Pages builder publishes a static shell with live database queries and no catalogue snapshot" -ForegroundColor Green
 } else {
-    Write-Host "FAIL  Pages builder publishes the dedicated overview and catalogue snapshot" -ForegroundColor Red
+    Write-Host "FAIL  Pages builder publishes a static shell with live database queries and no catalogue snapshot" -ForegroundColor Red
+    $failed++
+}
+
+$mainLiveRefresh = ($app -match 'async function refreshLiveCatalogue\(\)') -and
+    ($app -match 'setInterval\(\(\) => \{[\s\S]{0,140}refreshLiveCatalogue\(\)[\s\S]{0,100}30000\)') -and
+    ($app -match 'window\.addEventListener\("focus", refreshLiveCatalogue\)') -and
+    ($app -match 'form\.dataset\.dirty = "true"')
+if ($mainLiveRefresh) {
+    Write-Host "PASS  Main Fareline catalogue refreshes from the API without replacing an edited Admin form" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  Main Fareline catalogue refreshes from the API without replacing an edited Admin form" -ForegroundColor Red
     $failed++
 }
 

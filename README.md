@@ -24,9 +24,10 @@ A relational database system for approved public-transport fare lookup, passenge
 The project now includes **Fareline**, a responsive PHP/MySQL application built around the approved proposal and database schema.
 
 - Passengers can create an account, look up current fares, file and edit their complaints, attach ticket photos, and track a case using its tracking number and filing email.
+- The live application refreshes route, stop, ordered-stop, fare, and bus lookup data every 30 seconds and when the browser tab becomes active; it does not overwrite an Admin Desk form while that form is being edited.
 - Administrators can review complaints, preserve decision history, and create, view, update, and delete routes, route-stop sequences, stops, operators, buses, and fares.
 - Complaint forms, tracking numbers, status updates, analytics, and fare rules use the MySQL database and existing database triggers/views. They are database-backed records.
-- GitHub Pages publishes a read-only Fareline overview with a production catalogue snapshot: route and stop totals plus examples of stored full-route fares. The Pages build refreshes this snapshot from the public Railway API when available; the page itself makes no database/API requests at runtime. Sign in, fare lookup, complaint submission and tracking, evidence uploads, and administrator tools run on the live PHP/Apache/MySQL application on Railway.
+- GitHub Pages publishes a database-backed read-only overview: the browser fetches route, stop, and fare rows from the production PHP API each time the page opens and refreshes the catalogue every 30 seconds while it remains open. The overview does not embed or fall back to a checked-in data snapshot. Sign in, fare lookup, complaint submission and tracking, evidence uploads, and administrator tools run on the live PHP/Apache/MySQL application on Railway.
 
 ### Verified live CRUD and production browser regression (11 December 2026)
 
@@ -80,7 +81,7 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 - Complaint evidence is stored in a persistent volume mounted at `/var/www/html/storage/uploads`, outside the public document root.
 - `fare_dispute_redressal.sql` is the only schema and population source. It creates the database, the ten ERD tables, six indexes, seven triggers, four views, starter records, route catalogue, ordered stops, fare rows, complaint scenarios, photos, and review history. Railway imports this file only when the database is absent or empty. Existing databases are preserved; if the schema does not match this file, startup stops instead of applying a second set of migrations. The Railway service does not run any other SQL population file.
 - The `/health` and `/health/` endpoints are **liveness checks** for Apache/PHP; they deliberately do not query MySQL. The container startup script authenticates to MySQL and verifies the approved schema, core data and fare integrity. A route with fewer than two ordered stops, or with any missing current downstream fare, is retained as an administrator **Draft** and excluded from passenger route/fare selection; it does not take the entire site offline. Invalid active fare amounts, empty core tables, or a schema mismatch still stop startup. Database credentials are injected through Railway variables and are not stored in Git.
-- Pushes to `main` trigger Railway deployments automatically. GitHub Pages separately rebuilds the read-only overview and refreshes its route/stop/fare-example snapshot from the public Railway API; this does not deploy or replace the Railway backend.
+- Pushes to `main` trigger Railway deployments automatically. GitHub Pages separately rebuilds its static page shell; browser JavaScript then fetches current route, stop, and fare rows from the Railway API at runtime. Catalogue GET responses are not cached, and the overview refreshes while open.
 
 **Local development:** Follow the XAMPP steps above. The Dockerfile and Railway startup script are for the hosted deployment.
 
@@ -112,6 +113,7 @@ Open the project proposal, submitted ERD, and implementation-level schema reconc
 - **[Project Proposal](docs/Project-Proposal.md)**
 - **[Submitted ERD & Schema Design (PDF)](docs/CSE311L_Team06_ERD_Schema_Design.pdf)**
 - **[ERD and implementation-schema reconciliation](docs/ERD-IMPLEMENTATION-RECONCILIATION.md)**
+- **[CSE311L viva: database evidence, SQL queries, and live data flow](docs/VIVA-DATABASE-WALKTHROUGH.md)**
 - 🩺 **[Railway runtime and storage validation](docs/RAILWAY-RUNTIME-VALIDATION.md)**
 
 The submitted PDF records the original ERD. The implementation reconciliation note records the intentional differences between that design notation and the authoritative canonical SQL, including required USER.phone, nullable unverified bus/operator identifiers, timestamp nullability, fare validation, and trigger-generated tracking numbers.

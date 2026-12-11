@@ -11,6 +11,28 @@ if (!isset($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $path = trim((string)($_GET['path'] ?? ''), '/');
 $segments = $path === '' ? [] : array_map('rawurldecode', explode('/', $path));
+
+$catalogueResources = ['routes', 'stops', 'fares'];
+$publicPagesOrigin = 'https://nsu-cse311-team-06.github.io';
+$requestOrigin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+
+if ($method === 'GET' && in_array($path, $catalogueResources, true)) {
+    header('Cache-Control: no-store, max-age=0');
+}
+
+if ($requestOrigin === $publicPagesOrigin && in_array($path, $catalogueResources, true)) {
+    header('Access-Control-Allow-Origin: ' . $publicPagesOrigin);
+    header('Access-Control-Allow-Methods: GET, OPTIONS');
+    header('Access-Control-Allow-Headers: Accept, Cache-Control, Pragma');
+    header('Access-Control-Max-Age: 600');
+    header('Vary: Origin');
+
+    if ($method === 'OPTIONS') {
+        http_response_code(204);
+        exit;
+    }
+}
+
 $pdo = null;
 
 try {

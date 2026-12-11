@@ -7,12 +7,11 @@ $index = Get-Content (Join-Path $root "public\index.html") -Raw
 $builder = Get-Content (Join-Path $root "scripts\build-pages-preview.py") -Raw
 
 $checks = @(
-    @{ Name = "Signup phone field is visibly required"; Pattern = 'name="phone"[^>]*aria-required="true"[^>]*required'; Text = $app },
+    @{ Name = "Signup phone field requires an 11-digit Bangladesh mobile number"; Pattern = 'name="phone"[^>]*maxlength="11" minlength="11" pattern="01\[3-9\]\[0-9\]\{8\}"[^>]*aria-required="true"[^>]*required'; Text = $app },
     @{ Name = "Signup phone value is required by PHP"; Pattern = 'required_string\(\$data, ''phone'', 15\)'; Text = $api },
     @{ Name = "Signup includes a confirmation password field"; Pattern = 'id: "authConfirmPassword", name: "confirm_password"'; Text = $app },
-    @{ Name = "Both signup password fields require at least ten characters"; Pattern = 'minLength: 10'; Text = $app },
-    @{ Name = "Password length guidance is displayed"; Pattern = '10–200 characters'; Text = $app },
-    @{ Name = "Guidance explains there is no forced character mix"; Pattern = 'no required uppercase letter, number, or special symbol'; Text = $app },
+    @{ Name = "Signup requires 8 to 64 character passwords"; Pattern = 'minLength: registering \? 8 : 1'; Text = $app },
+    @{ Name = "Password length and character requirements are displayed"; Pattern = '8–64 characters[\s\S]{0,300}uppercase letter[\s\S]{0,100}lowercase letter[\s\S]{0,100}number[\s\S]{0,100}special character'; Text = $app },
     @{ Name = "Frontend blocks mismatched confirmation"; Pattern = 'confirmation\.setCustomValidity[\s\S]{0,180}password\.value !== confirmation\.value'; Text = $app },
     @{ Name = "Backend requires confirmation password"; Pattern = '\$confirmPassword\s*=\s*input_text\(\$data\[''confirm_password''\]'; Text = $api },
     @{ Name = "Backend rejects mismatched confirmation"; Pattern = 'hash_equals\(\$password,\s*\$confirmPassword\)'; Text = $api },

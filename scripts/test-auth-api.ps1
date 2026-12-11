@@ -29,8 +29,8 @@ try {
     }
 
     $mismatchPayload = $basePayload + @{
-        password = "CorrectHorse9"
-        confirm_password = "DifferentHorse9"
+        password = "CorrectHorse9!"
+        confirm_password = "DifferentHorse9!"
     }
     $mismatchBody = ConvertTo-Json -InputObject $mismatchPayload -Compress
     $mismatchContent = New-Object System.Net.Http.StringContent($mismatchBody, [System.Text.Encoding]::UTF8, "application/json")
@@ -45,14 +45,14 @@ try {
         full_name = "Fareline Auth Validation"
         email = "auth-short-password@example.invalid"
         phone = "01712345678"
-        password = "short123"
-        confirm_password = "short123"
+        password = "Ab1!"
+        confirm_password = "Ab1!"
     }
     $shortBody = ConvertTo-Json -InputObject $shortPayload -Compress
     $shortContent = New-Object System.Net.Http.StringContent($shortBody, [System.Text.Encoding]::UTF8, "application/json")
     $shortResponse = $client.PostAsync("$base/api.php?path=auth/register", $shortContent).GetAwaiter().GetResult()
     $shortText = $shortResponse.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-    if ([int]$shortResponse.StatusCode -ne 422 -or $shortText -notmatch "between 10 and 200 characters") {
+    if ([int]$shortResponse.StatusCode -ne 422 -or $shortText -notmatch "between 8 and 64 characters") {
         throw "A password shorter than 10 characters was not rejected as expected: HTTP $([int]$shortResponse.StatusCode) $shortText"
     }
     Write-Host "PASS  PHP API rejects a short password (HTTP 422)" -ForegroundColor Green

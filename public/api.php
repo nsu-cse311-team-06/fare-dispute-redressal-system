@@ -32,12 +32,16 @@ try {
         if ($email === false || mb_strlen($email) > 100) {
             throw new InvalidArgumentException('Enter a valid email address.');
         }
-        if (!preg_match('/^[+]?[0-9]{7,15}$/', $phone)) {
-            throw new InvalidArgumentException('Enter a phone number with 7 to 15 digits.');
+        if (!preg_match('/^01[3-9][0-9]{8}$/', $phone)) {
+            throw new InvalidArgumentException('Enter a valid 11-digit Bangladesh mobile number starting with 013 to 019.');
         }
         $passwordLength = mb_strlen($password, 'UTF-8');
-        if ($passwordLength < 10 || $passwordLength > 200) {
-            throw new InvalidArgumentException('Password must be between 10 and 200 characters.');
+        if ($passwordLength < 8 || $passwordLength > 64) {
+            throw new InvalidArgumentException('Password must be between 8 and 64 characters.');
+        }
+        if (!preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password)
+            || !preg_match('/[0-9]/', $password) || !preg_match('/[^A-Za-z0-9]/', $password)) {
+            throw new InvalidArgumentException('Use at least one uppercase letter, one lowercase letter, one number, and one special character.');
         }
         if ($confirmPassword === '' || !hash_equals($password, $confirmPassword)) {
             throw new InvalidArgumentException('The password and confirmation do not match.');

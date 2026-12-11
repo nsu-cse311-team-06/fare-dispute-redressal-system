@@ -367,9 +367,9 @@ function fareTable(items) {
 
 function passwordFieldMarkup({ id, name, label, autocomplete, minLength = 1 }) {
   return `
-    <label class="field span-2">${label}
+    <label class="field span-2">${label}${minLength > 1 ? ' <span class="required-indicator">Required</span>' : ""}
       <div class="password-input-wrap">
-        <input id="${id}" name="${name}" type="password" minlength="${minLength}" maxlength="200" autocomplete="${autocomplete}" required>
+        <input id="${id}" name="${name}" type="password" minlength="${minLength}" maxlength="64" autocomplete="${autocomplete}" required>
         <button class="password-toggle" type="button" data-action="toggle-password" data-target="${id}" aria-label="Show password" aria-pressed="false" title="Show password">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
           <span class="password-toggle-label">Show</span>
@@ -381,7 +381,7 @@ function passwordFieldMarkup({ id, name, label, autocomplete, minLength = 1 }) {
 function authPage() {
   const registering = state.authMode === "register";
   const passwordGuidance = registering
-    ? '<p class="password-guidance span-2">Password requirements: <strong>10–200 characters</strong>. There is no required uppercase letter, number, or special symbol. Choose a password you can remember.</p>'
+    ? '<p class="password-guidance span-2">Password requirements: <strong>8–64 characters</strong>, including at least one uppercase letter, one lowercase letter, one number, and one special character (such as !, @, or #).</p>'
     : "";
   return `
     <section class="panel auth-card">
@@ -389,12 +389,12 @@ function authPage() {
       <h1 class="page-title">${registering ? "Create your account" : "Sign in to Fareline"}</h1>
       <p class="muted">${registering ? "Passenger accounts can file disputes and manage their own cases." : "Sign in to file a dispute, review your cases, or open the Admin Desk."}</p>
       <form class="form-grid" data-form="auth" data-mode="${registering ? "register" : "login"}">
-        ${registering ? `<label class="field span-2">Full name<input name="full_name" maxlength="100" autocomplete="name" required></label>` : ""}
-        <label class="field span-2">Email address<input name="email" type="email" maxlength="100" autocomplete="email" required></label>
-        ${registering ? `<label class="field span-2">Phone number <span class="required-indicator">Required</span><input name="phone" type="tel" inputmode="tel" maxlength="15" pattern="[+]?[0-9]{7,15}" autocomplete="tel" placeholder="e.g. 01712345678" aria-required="true" required><span class="form-hint">Required for every new passenger account. Enter 7–15 digits.</span></label>` : ""}
+        ${registering ? `<label class="field span-2">Full name <span class="required-indicator">Required</span><input name="full_name" maxlength="100" autocomplete="name" required></label>` : ""}
+        <label class="field span-2">Email address <span class="required-indicator">Required</span><input name="email" type="email" maxlength="100" autocomplete="email" required></label>
+        ${registering ? `<label class="field span-2">Bangladesh mobile number <span class="required-indicator">Required</span><input name="phone" type="tel" inputmode="numeric" maxlength="11" minlength="11" pattern="01[3-9][0-9]{8}" autocomplete="tel-national" placeholder="e.g. 01712345678" aria-required="true" required><span class="form-hint">Enter exactly 11 digits starting with 013–019. Example: 01712345678.</span></label>` : ""}
         ${passwordGuidance}
-        ${passwordFieldMarkup({ id: "authPassword", name: "password", label: "Password", autocomplete: registering ? "new-password" : "current-password", minLength: registering ? 10 : 1 })}
-        ${registering ? passwordFieldMarkup({ id: "authConfirmPassword", name: "confirm_password", label: "Confirm password", autocomplete: "new-password", minLength: 10 }) : ""}
+        ${passwordFieldMarkup({ id: "authPassword", name: "password", label: "Password", autocomplete: registering ? "new-password" : "current-password", minLength: registering ? 8 : 1, maxLength: 64 })}
+        ${registering ? passwordFieldMarkup({ id: "authConfirmPassword", name: "confirm_password", label: "Confirm password", autocomplete: "new-password", minLength: 8, maxLength: 64 }) : ""}
         <div class="form-actions auth-actions">
           <button class="button" type="submit">${registering ? "Create new account" : "Sign in"}</button>
           <button class="button button-light" type="button" data-action="auth-mode" data-mode="${registering ? "login" : "register"}">${registering ? "Back to sign in" : "Create new account"}</button>

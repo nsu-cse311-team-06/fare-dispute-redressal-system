@@ -259,7 +259,7 @@ function homePage() {
       '<div class="table-wrap"><table><thead><tr><th>Journey</th><th>Ordered stops</th></tr></thead><tbody>',
         routeRows,
       '</tbody></table></div>',
-      '<p class="form-hint">The saved fare schedule was prepared using Tk 2.70/km with a Tk 10 minimum; this app displays the approved amount stored in MySQL. Route-specific tariffs may differ, and a route listing is not proof of current operation.</p>',
+      '<p class="form-hint">Fare amounts and their effective dates are retrieved from approved MySQL fare records. Use Fare lookup to retrieve the stored amount for a specific route segment.</p>',
       '<p class="form-hint">' + escapeHtml(fareMessage) + '</p>',
     '</section>',
     '<section class="callout"><div><h3>Report a fare dispute</h3><p>Passenger complaints and evidence must be submitted by the people involved.</p></div><button class="button button-dark" data-page="file">File a dispute</button></section>',

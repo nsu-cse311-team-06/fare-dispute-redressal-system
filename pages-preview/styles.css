@@ -179,7 +179,8 @@ h1, h2, h3 { font-family: var(--font-heading); }
 .footer-brand .brand-mark { width: 31px; height: 31px; font-size: 17px; }
 .footer-brand .brand-word { font-size: 20px; }
 .footer-inner p { margin: 0; color: #79857d; font-size: 11px; }
-.footer-inner > a:last-child { color: #516d3d; font-size: 11px; font-weight: 800; text-decoration: none; }
+.footer-inner > a:nth-last-child(-n+2) { color: #516d3d; font-size: 11px; font-weight: 800; text-decoration: none; }
+.footer-inner > a:nth-last-child(-n+2):hover { text-decoration: underline; text-underline-offset: 3px; }
 .footer-bottom { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding-top: 15px; border-top: 1px solid #dfe5dc; color: #909b91; font-size: 9px; }
 
 @media (max-width: 1050px) {

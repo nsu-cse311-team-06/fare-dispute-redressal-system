@@ -605,15 +605,16 @@ async function casesPage() {
   const pending = cases.filter((item) => item.status === "Pending").length;
   const reviewing = cases.filter((item) => item.status === "Under Review").length;
   const resolved = cases.filter((item) => ["Resolved", "Rejected"].includes(item.status)).length;
+  const admin = state.user?.role === "Admin";
   return `
-    ${pageHead("Passenger account", "My complaints", "Your case details and the latest administrator decisions.")}
+    ${pageHead(admin ? "Administrator workspace" : "Passenger account", admin ? "My cases" : "My complaints", admin ? "Review passenger disputes and record decisions directly from your case list." : "Your case details and the latest administrator decisions.")}
     <div class="stats-grid">
       ${statCard("Total cases", cases.length)}
       ${statCard("Pending", pending)}
       ${statCard("Under review", reviewing)}
       ${statCard("Resolved / rejected", resolved)}
     </div>
-    <section class="panel"><div class="toolbar"><h2>Complaint records</h2><button class="button" data-page="file">File a dispute</button></div>${complaintTable(cases)}</section>`;
+    <section class="panel"><div class="toolbar"><h2>${admin ? "All complaint cases" : "Complaint records"}</h2>${admin ? '<span class="form-hint">Use Review on a case to record a decision and remarks.</span>' : '<button class="button" data-page="file">File a dispute</button>'}</div>${complaintTable(cases, admin)}</section>`;
 }
 
 function statCard(label, value) {
@@ -943,14 +944,14 @@ async function openComplaintEditor(id) {
     </form>`);
 }
 
-async function openReviewForm() {
+async function openReviewForm(selectedComplaintId = "") {
   const result = await request("complaints");
   const cases = result.items;
   dialog("Record an administrator review", `
     <form id="reviewForm" class="form-grid">
       <label class="field span-2">Complaint
         <select name="complaint_id" required><option value="">Choose a complaint</option>${cases.map((item) =>
-          `<option value="${item.complaint_id}">${escapeHtml(`${item.tracking_number} · ${item.passenger_name} · ${item.status}`)}</option>`
+          `<option value="${item.complaint_id}" ${String(item.complaint_id) === String(selectedComplaintId) ? "selected" : ""}>${escapeHtml(`${item.tracking_number} · ${item.passenger_name} · ${item.status}`)}</option>`
         ).join("")}</select>
       </label>
       <label class="field span-2">Decision
@@ -1023,7 +1024,7 @@ document.addEventListener("click", async (event) => {
         await render();
       }
     } else if (action === "review" || action === "open-review") {
-      await openReviewForm();
+      await openReviewForm(action === "review" ? button.dataset.id : "");
     } else if (action === "edit-resource") {
       const { items } = await request(`manage/${button.dataset.resource}`);
       const row = items.find((item) => String(

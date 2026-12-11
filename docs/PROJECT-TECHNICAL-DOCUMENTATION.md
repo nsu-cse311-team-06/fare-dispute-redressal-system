@@ -159,7 +159,7 @@ The original ERD is stored at **docs/CSE311L_Team06_ERD_Schema_Design.pdf**. The
 
 | Table | Purpose | Important attributes and relationships |
 |---|---|---|
-| USER | Passenger and administrator accounts | user_id primary key; email unique; password_hash; phone NOT NULL; role is Passenger or Admin |
+| USER | Passenger and administrator accounts | user_id primary key; email unique; password_hash; nullable phone; role is Passenger or Admin |
 | BUS_OPERATOR | Bus operator identity and status | operator_id primary key; license_no NOT NULL UNIQUE; status is Active or Suspended |
 | BUS | Bus identity and operator ownership | bus_id primary key; bus_number NOT NULL UNIQUE; operator_id foreign key to BUS_OPERATOR |
 | ROUTE | Route name and terminal points | route_id primary key; unique route_name; origin and destination |
@@ -183,7 +183,7 @@ The original ERD is stored at **docs/CSE311L_Team06_ERD_Schema_Design.pdf**. The
 
 ### 6.3 Important constraints
 - USER.email is unique; the application also normalizes addresses before checking and inserting.
-- USER.phone is NOT NULL.
+- USER.phone is nullable in the database; public passenger registration requires a valid phone number through application validation.
 - BUS_OPERATOR.license_no is NOT NULL UNIQUE.
 - BUS.bus_number is NOT NULL UNIQUE.
 - ROUTE_STOP prevents duplicate route/stop membership and duplicate stop-order values within one route.

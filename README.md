@@ -116,7 +116,7 @@ The canonical design has ten base tables:
 The canonical SQL also creates four views, six named secondary indexes, seven triggers, primary/unique indexes, foreign keys, and check constraints. The ERD junction table is **ROUTE_STOP**; it is not an extra business entity outside the ten-table schema.
 
 Important implementation constraints:
-- USER.phone is NOT NULL.
+- USER.phone is nullable in MySQL as specified by the submitted ERD; public passenger registration still requires a valid phone number through API validation.
 - BUS_OPERATOR.license_no is NOT NULL UNIQUE.
 - BUS.bus_number is NOT NULL UNIQUE.
 - USER.email is unique; the application normalizes emails and handles duplicate registration.
@@ -246,6 +246,8 @@ The seeded complaint narratives, photos, and review remarks in a clean import ar
 ## Current operational notes
 
 The live database audit on 12 December 2026 found that three live composite indexes use a different column order from the canonical SQL: ROUTE_STOP primary key, ROUTE_STOP.uq_route_stop_order, and FARE.idx_fare_lookup. FARE.uq_fare matches the canonical order. The CI assertion checks the canonical column order on a clean MySQL 8.4 import. No production index migration was performed; reconcile the live definitions only after a verified database backup and tested restore are available.
+
+The same readback found that the live Railway `USER.phone` column is still `NOT NULL`, while the submitted Team 06 ERD and updated canonical SQL declare it nullable. The application continues to require a valid phone number at public registration. No production DDL was run to change this live constraint; it remains a separate schema-alignment task.
 
 At the time of that audit, no Railway backup schedule or MySQL point-in-time recovery configuration was present for the database or evidence volume. Treat this as an operational risk and arrange backups before production schema or bulk-data changes. The Git repository and clean-install SQL do not contain live user records or uploaded evidence.
 

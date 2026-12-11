@@ -78,8 +78,7 @@ BEGIN
      WHERE n = 0;
 
     SELECT
-        (SELECT COUNT(*) FROM `USER` WHERE phone IS NULL OR TRIM(phone) = '')
-        + (SELECT COUNT(*) FROM BUS_OPERATOR WHERE license_no IS NULL OR TRIM(license_no) = '')
+        (SELECT COUNT(*) FROM BUS_OPERATOR WHERE license_no IS NULL OR TRIM(license_no) = '')
         + (SELECT COUNT(*) FROM BUS WHERE bus_number IS NULL OR TRIM(bus_number) = '')
       INTO v_bad_identifiers;
 
@@ -96,7 +95,7 @@ BEGIN
       FROM information_schema.columns
      WHERE table_schema = DATABASE()
        AND (
-         (table_name = 'USER' AND column_name = 'phone' AND is_nullable <> 'NO')
+         (table_name = 'USER' AND column_name = 'phone' AND is_nullable <> 'YES')
          OR (table_name = 'BUS_OPERATOR' AND column_name = 'license_no' AND is_nullable <> 'NO')
          OR (table_name = 'BUS' AND column_name = 'bus_number' AND is_nullable <> 'NO')
        );
@@ -179,7 +178,7 @@ BEGIN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'FARE update trigger did not reject identical boarding and destination stops';
     END IF;
     IF v_bad_identifiers <> 0 THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'USER.phone, BUS_OPERATOR.license_no and BUS.bus_number must be populated';
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'BUS_OPERATOR.license_no and BUS.bus_number must be populated';
     END IF;
     IF v_email_unique <> 1 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'USER.email must have a unique database constraint';
@@ -188,7 +187,7 @@ BEGIN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'BUS_OPERATOR.license_no and BUS.bus_number must each have a unique index';
     END IF;
     IF v_nullability_mismatches <> 0 THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'USER.phone, BUS_OPERATOR.license_no and BUS.bus_number must all be NOT NULL';
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'USER.phone must be nullable; BUS_OPERATOR.license_no and BUS.bus_number must be NOT NULL';
     END IF;
     IF v_fare_columns <> 8 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'FARE must contain exactly the 8 canonical attributes';
@@ -202,4 +201,4 @@ DELIMITER ;
 CALL assert_fareline_submission();
 DROP PROCEDURE assert_fareline_submission;
 
-SELECT 'PASS: 10 tables, 13 foreign keys, 6 named indexes with canonical column order, 7 triggers, 4 views, 2 CHECK constraints, trigger-enforced distinct FARE stops, all tables seeded, USER.phone NOT NULL, operator licences and bus numbers NOT NULL UNIQUE, and full active downstream fare coverage.' AS result;
+SELECT 'PASS: 10 tables, 13 foreign keys, 6 named indexes with canonical column order, 7 triggers, 4 views, 2 CHECK constraints, trigger-enforced distinct FARE stops, all tables seeded, USER.phone nullable, operator licences and bus numbers NOT NULL UNIQUE, and full active downstream fare coverage.' AS result;

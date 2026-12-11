@@ -21,7 +21,7 @@ CREATE TABLE `USER` (
     full_name      VARCHAR(100) NOT NULL,
     email          VARCHAR(100) NOT NULL,
     password_hash  VARCHAR(255) NOT NULL,
-    phone          VARCHAR(15) NOT NULL,
+    phone          VARCHAR(15) NULL,
     role           ENUM('Passenger','Admin') NOT NULL DEFAULT 'Passenger',
     created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT pk_user PRIMARY KEY (user_id),
@@ -609,22 +609,22 @@ UPDATE ROUTE r LEFT JOIN ROUTE existing ON existing.route_name='Cantonment: Mirp
 UPDATE ROUTE r LEFT JOIN ROUTE existing ON existing.route_name='Champion: Vashantek to Gabtoli' AND existing.route_id<>r.route_id SET r.route_name='Champion: Vashantek to Gabtoli' WHERE r.origin='Vashantek' AND r.destination='Gabtoli' AND r.route_name LIKE 'Champion%' AND existing.route_id IS NULL;
 UPDATE ROUTE r LEFT JOIN ROUTE existing ON existing.route_name='City Link: Chittagong Road to Ghatar Char' AND existing.route_id<>r.route_id SET r.route_name='City Link: Chittagong Road to Ghatar Char' WHERE r.origin='Chittagong Road' AND r.destination='Ghatar Char' AND r.route_name LIKE 'City Link%' AND existing.route_id IS NULL;
 UPDATE ROUTE r LEFT JOIN ROUTE existing ON existing.route_name='D Link: Fulbaria to Dhamra' AND existing.route_id<>r.route_id SET r.route_name='D Link: Fulbaria to Dhamra' WHERE r.origin='Fulbaria' AND r.destination='Dhamra' AND r.route_name LIKE 'D Link%' AND existing.route_id IS NULL;
--- Internal synthetic accounts are non-login fixtures. The reserved all-zero phone value is deliberately non-routable and exists only to satisfy USER.phone NOT NULL.
-INSERT IGNORE INTO `USER` (full_name,email,password_hash,phone,role) VALUES ('Fareline Data Administration','fareline-data-admin@example.invalid','!non-login-system-record','00000000000','Admin');
+-- Internal synthetic accounts are non-login fixtures with no contact number. USER.phone remains nullable as specified by the submitted ERD; public passenger registration validates a phone number in the PHP API.
+INSERT IGNORE INTO `USER` (full_name,email,password_hash,phone,role) VALUES ('Fareline Data Administration','fareline-data-admin@example.invalid','!non-login-system-record',NULL,'Admin');
 SET @fareline_admin_id := (SELECT user_id FROM `USER` WHERE email='fareline-data-admin@example.invalid' LIMIT 1);
 INSERT IGNORE INTO `USER` (full_name,email,password_hash,phone,role) VALUES
-('Afsana Rahman','passenger01@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Mahmudul Hasan','passenger02@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Nusrat Jahan','passenger03@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Tanvir Ahmed','passenger04@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Sadia Akter','passenger05@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Imran Hossain','passenger06@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Farzana Islam','passenger07@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Rakibul Karim','passenger08@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Maliha Chowdhury','passenger09@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Sabbir Ahmed','passenger10@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Nabila Sultana','passenger11@example.invalid','!non-login-course-record','00000000000','Passenger'),
-('Raihan Kabir','passenger12@example.invalid','!non-login-course-record','00000000000','Passenger');
+('Afsana Rahman','passenger01@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Mahmudul Hasan','passenger02@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Nusrat Jahan','passenger03@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Tanvir Ahmed','passenger04@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Sadia Akter','passenger05@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Imran Hossain','passenger06@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Farzana Islam','passenger07@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Rakibul Karim','passenger08@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Maliha Chowdhury','passenger09@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Sabbir Ahmed','passenger10@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Nabila Sultana','passenger11@example.invalid','!non-login-course-record',NULL,'Passenger'),
+('Raihan Kabir','passenger12@example.invalid','!non-login-course-record',NULL,'Passenger');
 -- Imported transport sources do not publish verified licence or registration numbers.
 -- Keep the ERD-required columns populated with clearly marked non-official placeholders.
 UPDATE BUS_OPERATOR

@@ -75,7 +75,7 @@ Administrator accounts are provisioned by the project team. Public passenger reg
 | ID | Requirement |
 |---|---|
 | FR-01 | The system shall authenticate a user by email and password hash. |
-| FR-02 | Passenger registration shall require a valid phone number; the database column shall reject NULL. |
+| FR-02 | Passenger registration shall require a valid Bangladesh mobile number; the USER.phone database column remains nullable as specified in the submitted ERD. |
 | FR-03 | The system shall retrieve route, stop, bus, and fare records from MySQL. |
 | FR-04 | Fare lookup shall verify that the destination stop occurs after the boarding stop on the selected route. |
 | FR-05 | The system shall retrieve the fare record valid on the selected journey date. |
@@ -100,7 +100,7 @@ The logical model contains nine core entities and one junction table, for ten ba
 9. **COMPLAINT_PHOTO** - optional evidence-file references linked to a complaint.
 10. **COMPLAINT_REVIEW** - administrator decisions and review history.
 
-The database includes foreign keys, unique constraints, CHECK constraints, six project indexes, seven triggers, and four views. The implementation enforces `USER.phone` as `VARCHAR(15) NOT NULL`. It also enforces `BUS_OPERATOR.license_no` as `VARCHAR(50) NOT NULL UNIQUE` and `BUS.bus_number` as `VARCHAR(20) NOT NULL UNIQUE`. Where source data does not publish an official licence or registration, the seed uses clearly marked, unique `UNVERIFIED-*` placeholders; these are not presented as verified identifiers.
+The database includes foreign keys, unique constraints, CHECK constraints, six project indexes, seven triggers, and four views. `USER.phone` is `VARCHAR(15) NULL` in MySQL, while public passenger registration requires and validates a phone number in the application API. The database also enforces `BUS_OPERATOR.license_no` as `VARCHAR(50) NOT NULL UNIQUE` and `BUS.bus_number` as `VARCHAR(20) NOT NULL UNIQUE`. Where source data does not publish an official licence or registration, the seed uses clearly marked, unique `UNVERIFIED-*` placeholders; these are not presented as verified identifiers.
 
 ### Key relationships
 
@@ -194,7 +194,7 @@ The placeholders are bound by PDO; they are not concatenated into the SQL string
 - Verify the database has exactly the ten intended base tables, four views, seven triggers, and six named project indexes.
 - Verify all foreign-key relationships and route-stop ordering.
 - Verify fare coverage for every downstream route-stop pair.
-- Verify passenger registration rejects a missing phone number and that USER.phone is NOT NULL.
+- Verify passenger registration rejects a missing phone number while USER.phone remains nullable in the database.
 - Verify administrator authentication and role restrictions.
 - Exercise INSERT, SELECT, UPDATE, and DELETE in scripts/test-crud-all-tables.sql inside a transaction, then ROLLBACK.
 - Verify that live HTTP endpoints return database-backed records.

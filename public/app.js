@@ -12,6 +12,7 @@ const state = {
   stops: [],
   routeStops: [],
   adminRoutes: [],
+  trackLookup: null,
   connection: false,
 };
 
@@ -309,6 +310,7 @@ function updateNavigationState() {
 function setPage(page) {
   // Page changes must start at the top; otherwise the sticky, wrapped tablet header can cover page controls.
   window.scrollTo(0, 0);
+  if (page !== "track") state.trackLookup = null;
   state.page = page;
   document.querySelectorAll("[data-page]").forEach((button) => {
     button.classList.toggle("active", button.dataset.page === page);
@@ -1113,7 +1115,11 @@ document.addEventListener("submit", async (event) => {
       }
     } else if (form.id === "trackForm") {
       const values = formObject(form);
-      const result = await request(`track?tracking_number=${encodeURIComponent(values.tracking_number)}&email=${encodeURIComponent(values.email)}`);
+      const trackingNumber = values.tracking_number.trim();
+      const email = values.email.trim();
+      const result = await request(`track?tracking_number=${encodeURIComponent(trackingNumber)}&email=${encodeURIComponent(email)}`);
+      state.trackLookup = { trackingNumber, email };
+      form.dataset.dirty = "false";
       $("#trackResult").innerHTML = `<p class="eyebrow eyebrow-dark">Your case</p>${reportStatus(result.item)}`;
     } else if (form.dataset.form === "auth") {
       const mode = form.dataset.mode;
@@ -1195,6 +1201,10 @@ document.addEventListener("submit", async (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  const changedForm = event.target.closest("form");
+  if (changedForm) changedForm.dataset.dirty = "true";
+  if (changedForm?.id === "trackForm") state.trackLookup = null;
+
   const manageForm = event.target.closest("#manageForm");
   if (manageForm) manageForm.dataset.dirty = "true";
 
@@ -1214,6 +1224,10 @@ document.addEventListener("change", (event) => {
 });
 
 document.addEventListener("input", (event) => {
+  const changedForm = event.target.closest("form");
+  if (changedForm) changedForm.dataset.dirty = "true";
+  if (changedForm?.id === "trackForm") state.trackLookup = null;
+
   const manageForm = event.target.closest("#manageForm");
   if (manageForm) manageForm.dataset.dirty = "true";
 
@@ -1313,19 +1327,42 @@ async function refreshLiveCatalogue() {
     lookupPromises.stops = Promise.resolve(state.stops);
     lookupPromises.buses = Promise.resolve(state.buses);
 
-    if (state.page === "home" || state.page === "fares" ||
-        (state.page === "admin" && state.adminTab === "overview")) {
-      await render();
-    } else if (state.page === "admin" && state.adminTab === "manage") {
-      const form = $("#manageForm");
-      const search = $("#manageSearch");
-      const editing = Boolean(form && (
-        form.elements.record_id?.value ||
-        form.dataset.dirty === "true" ||
-        document.activeElement === search ||
-        (search && search.value.trim() !== "")
-      ));
-      if (!editing) await render();
+    const activeDialog = document.querySelector("dialog[open]");
+    const activeForm = $("#app form");
+    const formIsBeingEdited = Boolean(activeForm && (
+      activeForm.dataset.dirty === "true" ||
+      activeForm.contains(document.activeElement)
+    ));
+
+    if (!activeDialog) {
+      if (state.page === "home" || state.page === "cases") {
+        await render();
+      } else if (state.page === "fares" || state.page === "file") {
+        if (!formIsBeingEdited) await render();
+      } else if (state.page === "track" && state.trackLookup) {
+        const { trackingNumber, email } = state.trackLookup;
+        const result = await request(
+          `track?tracking_number=${encodeURIComponent(trackingNumber)}&email=${encodeURIComponent(email)}`
+        );
+        const resultPanel = $("#trackResult");
+        if (resultPanel) {
+          resultPanel.innerHTML = `<p class="eyebrow eyebrow-dark">Your case</p>${reportStatus(result.item)}`;
+        }
+      } else if (state.page === "admin") {
+        if (state.adminTab === "overview" || state.adminTab === "reviews") {
+          await render();
+        } else if (state.adminTab === "manage") {
+          const form = $("#manageForm");
+          const search = $("#manageSearch");
+          const editing = Boolean(form && (
+            form.elements.record_id?.value ||
+            form.dataset.dirty === "true" ||
+            document.activeElement === search ||
+            (search && search.value.trim() !== "")
+          ));
+          if (!editing) await render();
+        }
+      }
     }
   } catch (error) {
     console.warn("Fareline background database refresh failed:", error.message);

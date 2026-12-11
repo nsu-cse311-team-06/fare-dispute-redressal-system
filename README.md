@@ -24,7 +24,7 @@ A relational database system for approved public-transport fare lookup, passenge
 The project now includes **Fareline**, a responsive PHP/MySQL application built around the approved proposal and database schema.
 
 - Passengers can create an account, look up current fares, file and edit their complaints, attach ticket photos, and track a case using its tracking number and filing email.
-- The live application refreshes route, stop, ordered-stop, fare, and bus lookup data every 30 seconds and when the browser tab becomes active; it does not overwrite an Admin Desk form while that form is being edited.
+- The live application refreshes route, stop, ordered-stop, fare, bus, complaint, and review data every 30 seconds and when the browser tab becomes active. A submitted tracking result is also re-checked; the app pauses view refresh while any form is being edited or a dialog is open.
 - Administrators can review complaints, preserve decision history, and create, view, update, and delete routes, route-stop sequences, stops, operators, buses, and fares.
 - Complaint forms, tracking numbers, status updates, analytics, and fare rules use the MySQL database and existing database triggers/views. They are database-backed records.
 - GitHub Pages publishes a database-backed read-only overview: the browser fetches route, stop, and fare rows from the production PHP API each time the page opens and refreshes the catalogue every 30 seconds while it remains open. The overview does not embed or fall back to a checked-in data snapshot. Sign in, fare lookup, complaint submission and tracking, evidence uploads, and administrator tools run on the live PHP/Apache/MySQL application on Railway.

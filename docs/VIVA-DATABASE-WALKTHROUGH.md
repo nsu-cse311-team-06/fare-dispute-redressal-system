@@ -141,7 +141,7 @@ A root-level phpMyAdmin session can administer the database objects and rows dir
 
 ## 5. Live updates after database changes
 
-The live Fareline UI refreshes its route, ordered-stop, stop, fare, and bus catalogue in the background every 30 seconds and when the browser tab becomes active again. It avoids replacing a management form while an administrator is editing it. Reload the page after a direct phpMyAdmin change if you need to see the result immediately in a page that is currently displaying an in-progress form.
+The live Fareline UI refreshes route, ordered-stop, stop, fare, bus, complaint, and review data in the background every 30 seconds and when the browser tab becomes active again. A submitted tracking result is re-queried too. It pauses view refresh while a form is being edited or a dialog is open, so unsaved input is not replaced. Reload the page after a direct phpMyAdmin change only when you need to bypass that editing safeguard.
 
 The GitHub Pages overview is read-only. Its browser requests the current route, stop, and fare rows from the production API on page load, re-checks while the page remains open, and does not publish or fall back to a checked-in catalogue snapshot. Its API CORS permission is limited to public GET requests for those catalogue resources from the project's GitHub Pages origin.
 

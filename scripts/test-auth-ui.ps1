@@ -164,6 +164,18 @@ if ($mainLiveRefresh) {
     $failed++
 }
 
+$allVisibleDataRefresh = ($app -match 'state\.page === "cases"') -and
+    ($app -match 'state\.adminTab === "reviews"') -and
+    ($app -match 'state\.trackLookup') -and
+    ($app -match 'document\.querySelector\("dialog\[open\]"\)') -and
+    ($app -match 'activeForm\.dataset\.dirty === "true"')
+if ($allVisibleDataRefresh) {
+    Write-Host "PASS  Complaint, tracking and review views re-query MySQL while open without interrupting forms or dialogs" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  Complaint, tracking and review views re-query MySQL while open without interrupting forms or dialogs" -ForegroundColor Red
+    $failed++
+}
+
 $motionTokens = ($css -match '--ease-out: cubic-bezier\(0\.23, 1, 0\.32, 1\)') -and
     ($css -match '--motion-fast: 120ms') -and ($css -match '--motion-ui: 180ms')
 if ($motionTokens) {

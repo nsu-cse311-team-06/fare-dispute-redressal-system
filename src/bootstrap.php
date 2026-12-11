@@ -225,3 +225,83 @@ function complaint_row(PDO $pdo, int $complaintId): ?array
 
     return $row ?: null;
 }
+
+/**
+ * Lock the ROUTE rows that protect fare-period writes.
+ *
+ * Call inside a transaction before checking for an overlapping fare. Route
+ * IDs are locked in ascending order so moving a fare between routes has a
+ * consistent lock order.
+ */
+function lock_fare_routes(PDO $pdo, array $routeIds): void
+{
+    if (!$pdo->inTransaction()) {
+        throw new LogicException('Fare route locks require an active transaction.');
+    }
+
+    $routeIds = array_values(array_unique(array_map('intval', $routeIds)));
+    sort($routeIds, SORT_NUMERIC);
+
+    $statement = $pdo->prepare('SELECT route_id FROM ROUTE WHERE route_id = ? FOR UPDATE');
+    foreach ($routeIds as $routeId) {
+        if ($routeId < 1) {
+            throw new InvalidArgumentException('A valid route is required for a fare record.');
+        }
+
+        $statement->execute([$routeId]);
+        if ($statement->fetchColumn() === false) {
+            throw new InvalidArgumentException('The selected route no longer exists.');
+        }
+    }
+}
+
+/**
+ * Reject a fare period that overlaps another period for the same route segment.
+ *
+ * The locking read is deliberately performed in PHP, not a MySQL trigger.
+ * This is where the route-row transaction lock is acquired before the query.
+ */
+function assert_fare_period_available(
+    PDO $pdo,
+    int $routeId,
+    int $fromStopId,
+    int $toStopId,
+    string $effectiveFrom,
+    ?string $effectiveTo,
+    ?int $excludeFareId = null
+): void {
+    if (!$pdo->inTransaction()) {
+        throw new LogicException('Fare-period validation requires an active transaction.');
+    }
+
+    $sql = 'SELECT fare_id
+            FROM FARE
+            WHERE route_id = ?
+              AND from_stop_id = ?
+              AND to_stop_id = ?
+              AND (? IS NULL OR effective_from <= ?)
+              AND (effective_to IS NULL OR effective_to >= ?)';
+    $parameters = [
+        $routeId,
+        $fromStopId,
+        $toStopId,
+        $effectiveTo,
+        $effectiveTo,
+        $effectiveFrom,
+    ];
+
+    if ($excludeFareId !== null) {
+        $sql .= ' AND fare_id <> ?';
+        $parameters[] = $excludeFareId;
+    }
+
+    $sql .= ' LIMIT 1 FOR UPDATE';
+    $statement = $pdo->prepare($sql);
+    $statement->execute($parameters);
+
+    if ($statement->fetchColumn() !== false) {
+        throw new InvalidArgumentException(
+            'Another fare already covers part of this validity period for the selected route segment.'
+        );
+    }
+}

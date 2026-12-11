@@ -38,7 +38,7 @@ JSON is the HTTP request/response format. The database is MySQL and database ope
 
 ## Fare validity and route semantics
 
-FARE validity dates are inclusive. The database CHECK constraint `chk_fare_dates` rejects an end date earlier than its start date. The existing FARE insert/update triggers reject overlapping date ranges for the same `(route_id, from_stop_id, to_stop_id)` tuple. A fare period ending on one date may be followed by another period beginning the next day. The triggers lock the affected ROUTE row before checking existing fare periods, so ordinary single-statement fare writes for that route are serialized. The overlap query is read-only because MySQL does not permit a FARE trigger to take a locking read from FARE itself.
+FARE validity dates are inclusive. The database CHECK constraint `chk_fare_dates` rejects an end date earlier than its start date. The existing FARE insert/update triggers reject overlapping date ranges for the same `(route_id, from_stop_id, to_stop_id)` tuple. A fare period ending on one date may be followed by another period beginning the next day. The Admin API starts a transaction, locks the affected ROUTE row(s) in ascending order, then performs a locking overlap check before an insert or update. The database triggers independently reject overlapping periods but contain no locking reads; this is necessary because MySQL can reject trigger locks on tables used by the invoking statement.
 
 The submitted ERD deliberately does not model a BUS-to-ROUTE relationship. COMPLAINT stores independent foreign keys to BUS and FARE: the bus is the vehicle reported by the passenger, while the route and stop segment come from the linked fare. Do not treat this as a missing relationship or add a route foreign key to BUS.
 

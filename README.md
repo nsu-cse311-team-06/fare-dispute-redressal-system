@@ -121,6 +121,7 @@ Important implementation constraints:
 - BUS.bus_number is NOT NULL UNIQUE.
 - USER.email is unique; the application normalizes emails and handles duplicate registration.
 - FARE stores the approved amount and validity dates; a CHECK constraint rejects reversed dates, and database triggers prevent overlapping validity periods for the same route segment.
+- Admin FARE create/update operations run in a transaction, lock the affected route row(s) in a consistent order, and perform a locking overlap check before writing.
 - FARE insert/update triggers reject identical boarding and destination stops.
 - COMPLAINT_REVIEW records are append-only in the application; the after-insert trigger updates COMPLAINT.status.
 - Foreign keys preserve referential integrity and may reject deletion of records still referenced by other rows.

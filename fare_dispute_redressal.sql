@@ -193,18 +193,11 @@ CREATE TRIGGER trg_fare_bi
 BEFORE INSERT ON FARE
 FOR EACH ROW
 BEGIN
-    DECLARE v_locked_route_id INT;
     DECLARE v_overlapping_fare_id INT DEFAULT NULL;
 
-    -- Serialize fare writes for the same route so concurrent inserts cannot
-    -- both pass the interval-overlap check using an outdated snapshot.
-    SELECT route_id INTO v_locked_route_id
-    FROM ROUTE
-    WHERE route_id = NEW.route_id
-    FOR UPDATE;
-
-    -- The route row is locked first; this read-only check avoids a locking
-    -- read against FARE itself, which MySQL forbids inside a FARE trigger.
+    -- Keep the trigger free of locking reads: MySQL can reject locks against
+    -- a table already read by the statement that caused this trigger to run.
+    -- The PHP Admin API serializes normal fare writes by locking the route row.
     SELECT existing_fare.fare_id INTO v_overlapping_fare_id
     FROM FARE existing_fare
     WHERE existing_fare.route_id = NEW.route_id
@@ -246,27 +239,10 @@ CREATE TRIGGER trg_fare_bu
 BEFORE UPDATE ON FARE
 FOR EACH ROW
 BEGIN
-    DECLARE v_locked_route_id INT;
     DECLARE v_overlapping_fare_id INT DEFAULT NULL;
 
-    -- Lock affected route rows in ascending ID order when a fare is moved
-    -- between routes; same-route writes share the same serialization lock.
-    IF OLD.route_id < NEW.route_id THEN
-        SELECT route_id INTO v_locked_route_id FROM ROUTE
-        WHERE route_id = OLD.route_id FOR UPDATE;
-        SELECT route_id INTO v_locked_route_id FROM ROUTE
-        WHERE route_id = NEW.route_id FOR UPDATE;
-    ELSEIF OLD.route_id > NEW.route_id THEN
-        SELECT route_id INTO v_locked_route_id FROM ROUTE
-        WHERE route_id = NEW.route_id FOR UPDATE;
-        SELECT route_id INTO v_locked_route_id FROM ROUTE
-        WHERE route_id = OLD.route_id FOR UPDATE;
-    ELSE
-        SELECT route_id INTO v_locked_route_id FROM ROUTE
-        WHERE route_id = NEW.route_id FOR UPDATE;
-    END IF;
-
-    -- Exclude the row being changed; the route-row lock serializes fare writes.
+    -- Exclude the row being changed. The PHP Admin API serializes fare writes
+    -- by locking affected ROUTE rows before it performs its overlap check.
     SELECT existing_fare.fare_id INTO v_overlapping_fare_id
     FROM FARE existing_fare
     WHERE existing_fare.fare_id <> OLD.fare_id

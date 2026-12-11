@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102f2d">
+  <meta name="description" content="Fareline helps Dhaka passengers check stored bus fares, report fare disputes, and follow complaint decisions.">
+  <title>Fareline — Know the fare. Keep the receipt.</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#top" aria-label="Fareline home">
+        <span class="brand-mark" aria-hidden="true">F</span>
+        <span class="brand-word">fareline<span>.</span></span>
+      </a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">
+        <span class="sr-only">Open navigation</span>
+        <span></span><span></span>
+      </button>
+      <nav class="primary-nav" id="primary-nav" aria-label="Main navigation">
+        <a href="#how-it-works">How it works</a>
+        <a href="#live-catalogue">Live catalogue</a>
+        <a href="#for-passengers">For passengers</a>
+        <a href="#for-admins">Administration</a>
+        <a class="mobile-auth-link" href="https://fareline-production.up.railway.app/?auth=login">Sign in to Fareline ↗</a>
+      </nav>
+      <div class="header-actions">
+        <a class="button button-quiet" href="https://fareline-production.up.railway.app/?auth=login">Sign in</a>
+        <a class="button button-dark button-small" href="https://fareline-production.up.railway.app/?auth=register">Create account <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero section-wrap" id="top">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> Dhaka bus fares, made clearer</div>
+        <h1>Know the fare.<br><em>Keep the receipt.</em></h1>
+        <p class="hero-lede">Check a stored route fare before you travel. Report a suspected overcharge with the journey details. Follow the review from one place.</p>
+        <div class="hero-actions">
+          <a class="button button-lime" href="https://fareline-production.up.railway.app/">Open live Fareline <span aria-hidden="true">↗</span></a>
+          <a class="text-link" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a>
+        </div>
+        <div class="hero-proof">
+          <span class="proof-icon" aria-hidden="true">✓</span>
+          <span>This overview is refreshed from Fareline’s production route and fare catalogue.</span>
+        </div>
+      </div>
+
+      <div class="hero-visual" aria-label="Illustration of a bus route and a fare record">
+        <div class="visual-topline">
+          <span class="visual-kicker">A clearer journey</span>
+          <span class="live-chip"><span></span> Live application</span>
+        </div>
+        <div class="route-map">
+          <svg class="route-line" viewBox="0 0 420 250" role="img" aria-label="A route connecting three bus stops">
+            <path d="M70 28 C135 28 112 112 190 112 S250 28 330 28" fill="none" stroke="#c9dfb1" stroke-width="7" stroke-linecap="round" stroke-dasharray="2 15"/>
+            <path d="M70 28 C135 28 112 112 190 112 S250 196 330 196" fill="none" stroke="#d8ebc7" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="70" cy="28" r="13" fill="#d7f36a" stroke="#fff" stroke-width="5"/>
+            <circle cx="190" cy="112" r="13" fill="#d7f36a" stroke="#fff" stroke-width="5"/>
+            <circle cx="330" cy="196" r="13" fill="#d7f36a" stroke="#fff" stroke-width="5"/>
+            <circle cx="330" cy="28" r="5" fill="#fff" opacity=".75"/>
+          </svg>
+          <div class="stop-label stop-one"><span>01 / BOARD</span><strong>Choose your stop</strong></div>
+          <div class="stop-label stop-two"><span>02 / ROUTE</span><strong>Follow the route</strong></div>
+          <div class="stop-label stop-three"><span>03 / ARRIVE</span><strong>Know the fare</strong></div>
+        </div>
+        <div class="fare-ticket">
+          <div>
+            <span class="ticket-label">Example stored fare</span>
+            <strong class="ticket-route">Gabtoli <span>→</span> Demra Staff Quarter</strong>
+            <span class="ticket-source">Achim Paribahan · Full-route reference</span>
+          </div>
+          <div class="ticket-price"><small>BDT</small><strong>Tk __HERO_FARE__</strong></div>
+        </div>
+        <div class="visual-footnote">A sample record from the current production catalogue.</div>
+      </div>
+    </section>
+
+    <section class="stats-band" aria-label="Live catalogue figures">
+      <div class="stats-inner">
+        <div class="stat-intro"><span class="section-index">01 / THE CATALOGUE</span><strong>Real route data.<br>One place to check.</strong></div>
+        <div class="stat"><strong>__ROUTE_COUNT__</strong><span>Available routes</span></div>
+        <div class="stat"><strong>__STOP_COUNT__</strong><span>Bus stops listed</span></div>
+        <div class="stat stat-note"><span class="stat-mark">↗</span><span>Catalogue snapshot<br><b>__SNAPSHOT_DATE__</b></span></div>
+      </div>
+    </section>
+
+    <section class="section-wrap how-section" id="how-it-works">
+      <div class="section-heading">
+        <div>
+          <span class="section-index">02 / A SIMPLE FLOW</span>
+          <h2>How Fareline works</h2>
+        </div>
+        <p>From checking a journey to following its outcome, each step is connected to the same set of records.</p>
+      </div>
+      <div class="steps-grid">
+        <article class="step-card">
+          <div class="step-top"><span>01</span><span class="step-symbol" aria-hidden="true">⌕</span></div>
+          <h3>Check your fare</h3>
+          <p>Choose a route, boarding stop, destination stop, and journey date to see the stored fare that applies.</p>
+          <a href="https://fareline-production.up.railway.app/" class="card-link">Open fare lookup <span aria-hidden="true">↗</span></a>
+        </article>
+        <article class="step-card step-card-featured">
+          <div class="step-top"><span>02</span><span class="step-symbol" aria-hidden="true">＋</span></div>
+          <h3>Report a dispute</h3>
+          <p>Sign in, add the bus and journey details, enter the amount paid, and attach supporting evidence.</p>
+          <a href="https://fareline-production.up.railway.app/?auth=register" class="card-link">Create an account <span aria-hidden="true">↗</span></a>
+        </article>
+        <article class="step-card">
+          <div class="step-top"><span>03</span><span class="step-symbol" aria-hidden="true">↗</span></div>
+          <h3>Follow the case</h3>
+          <p>Use your tracking details to check the latest complaint status and see when an administrator records a decision.</p>
+          <a href="https://fareline-production.up.railway.app/" class="card-link">Track a complaint <span aria-hidden="true">↗</span></a>
+        </article>
+      </div>
+    </section>
+
+    <section class="catalogue-section" id="live-catalogue">
+      <div class="section-wrap">
+        <div class="section-heading catalogue-heading">
+          <div>
+            <span class="section-index">03 / LIVE PRODUCTION DATA</span>
+            <h2>Current route examples</h2>
+          </div>
+          <p>These route names and full-route reference fares are read from the live Fareline API when this page is published.</p>
+        </div>
+        <div class="fare-grid">
+          __FARE_CARDS__
+        </div>
+        <div class="catalogue-note">
+          <span class="note-icon" aria-hidden="true">i</span>
+          <p>Displayed examples are fare records for the first-to-last stop pair on each route. Use the live fare lookup for a specific boarding and destination pair.</p>
+          <a href="https://fareline-production.up.railway.app/">Check a journey <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-wrap platform-section" id="for-passengers">
+      <div class="platform-copy">
+        <span class="section-index">04 / FOR PASSENGERS</span>
+        <h2>Your journey details.<br><em>Your case history.</em></h2>
+        <p>Fareline keeps the fare, journey, complaint, evidence references, and review updates linked. Sign in to manage your own cases and return to the same record when you need an update.</p>
+        <ul class="check-list">
+          <li>Passenger accounts with required phone details</li>
+          <li>Complaint filing, editing, and tracking</li>
+          <li>Evidence uploads with owner-restricted access</li>
+          <li>Review status and decision history</li>
+        </ul>
+        <a class="button button-dark" href="https://fareline-production.up.railway.app/?auth=register">Create a passenger account <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="case-card">
+        <div class="case-card-head"><span>CASE WORKFLOW</span><span class="case-status">STATUS TRACKING</span></div>
+        <div class="case-progress">
+          <div class="case-step complete"><span>✓</span><div><b>Complaint submitted</b><small>Journey details are recorded</small></div></div>
+          <div class="case-connector"></div>
+          <div class="case-step active"><span>02</span><div><b>Administrator review</b><small>Review decisions are recorded</small></div></div>
+          <div class="case-connector"></div>
+          <div class="case-step"><span>03</span><div><b>Outcome available</b><small>Check the updated case status</small></div></div>
+        </div>
+        <div class="case-card-foot"><span>One complaint record</span><strong>Full review history <span aria-hidden="true">↗</span></strong></div>
+      </div>
+    </section>
+
+    <section class="admin-section" id="for-admins">
+      <div class="section-wrap admin-inner">
+        <div>
+          <span class="section-index">05 / FOR ADMINISTRATORS</span>
+          <h2>Manage the network<br>behind the journey.</h2>
+          <p>The administrator workspace keeps transport data and complaint handling in one place, with changes saved to the production database.</p>
+          <a class="button button-lime" href="https://fareline-production.up.railway.app/?auth=login">Administrator sign in <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="admin-capabilities">
+          <div><span>01</span><b>Routes and stops</b><small>Maintain route details and stop order.</small></div>
+          <div><span>02</span><b>Operators and buses</b><small>Manage the operator and vehicle catalogue.</small></div>
+          <div><span>03</span><b>Approved fares</b><small>Maintain fare amounts and effective dates.</small></div>
+          <div><span>04</span><b>Complaints and reports</b><small>Review cases, record decisions, and inspect summaries.</small></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="closing-section section-wrap">
+      <div class="closing-mark" aria-hidden="true">F.</div>
+      <span class="section-index">READY WHEN YOU ARE</span>
+      <h2>Make your next journey<br><em>a little clearer.</em></h2>
+      <p>Open Fareline to check a route fare, sign in, or follow a complaint.</p>
+      <div class="closing-actions">
+        <a class="button button-dark" href="https://fareline-production.up.railway.app/">Open live Fareline <span aria-hidden="true">↗</span></a>
+        <a class="button button-outline" href="https://fareline-production.up.railway.app/?auth=login">Sign in</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a class="brand footer-brand" href="#top"><span class="brand-mark" aria-hidden="true">F</span><span class="brand-word">fareline<span>.</span></span></a>
+      <p>Know the fare. Keep the receipt. Get a fair hearing.</p>
+      <a href="https://fareline-production.up.railway.app/">Live application <span aria-hidden="true">↗</span></a>
+    </div>
+    <div class="footer-bottom"><span>Public transport fare information and dispute tracking.</span><span>Catalogue last refreshed: __SNAPSHOT_DATE__</span></div>
+  </footer>
+</body>
+</html>

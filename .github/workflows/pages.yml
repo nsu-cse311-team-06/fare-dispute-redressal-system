@@ -30,6 +30,8 @@ jobs:
           python-version: "3.x"
       - name: Validate repository text encoding
         run: python scripts/check-text-encoding.py
+      - name: Test static Pages overview and privacy contract
+        run: python scripts/test-pages-preview.py
       - name: Build static UI preview only
         run: python scripts/build-pages-preview.py
       - name: Upload Pages artifact

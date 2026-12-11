@@ -13,7 +13,7 @@ A relational database system for approved public-transport fare lookup, passenge
     <img src="https://img.shields.io/badge/OPEN%20THE%20LIVE%20FARELINE%20APP-LAUNCH%20NOW%20%E2%86%97-0C725E?style=for-the-badge&labelColor=102F2D" alt="Launch the live Fareline app" />
   </a>
   <a href="https://nsu-cse311-team-06.github.io/fare-dispute-redressal-system/">
-    <img src="https://img.shields.io/badge/OPEN%20THE%20GITHUB%20PAGES%20PREVIEW-VIEW%20UI%20%E2%86%97-59636E?style=for-the-badge&labelColor=343A40" alt="View the Fareline GitHub Pages preview" />
+    <img src="https://img.shields.io/badge/OPEN%20THE%20FARELINE%20OVERVIEW-VIEW%20SITE%20%E2%86%97-59636E?style=for-the-badge&labelColor=343A40" alt="Open the Fareline GitHub Pages overview" />
   </a>
 </p>
 
@@ -26,7 +26,7 @@ The project now includes **Fareline**, a responsive PHP/MySQL application built 
 - Passengers can create an account, look up current fares, file and edit their complaints, attach ticket photos, and track a case using its tracking number and filing email.
 - Administrators can review complaints, preserve decision history, and create, view, update, and delete routes, route-stop sequences, stops, operators, buses, and fares.
 - Complaint forms, tracking numbers, status updates, analytics, and fare rules use the MySQL database and existing database triggers/views. They are database-backed records.
-- GitHub Pages hosts a static visual preview only; it cannot run PHP or connect directly to MySQL. The full CRUD application is deployed separately on Railway using PHP/Apache and MySQL 8. Use the live Railway application for all database-backed actions; GitHub Pages is a static UI preview only.
+- GitHub Pages publishes a read-only Fareline overview with a production catalogue snapshot: route and stop totals plus examples of stored full-route fares. The Pages build refreshes this snapshot from the public Railway API when available; the page itself makes no database/API requests at runtime. Sign in, fare lookup, complaint submission and tracking, evidence uploads, and administrator tools run on the live PHP/Apache/MySQL application on Railway.
 
 ### Verified live CRUD and production browser regression (11 December 2026)
 
@@ -38,7 +38,7 @@ The final live browser suite returned PASS - 54/54 checks after the successful R
 
 ### Administrator and concurrent user access
 
-- Open the live Railway application and select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. GitHub Pages is a static visual preview and does not authenticate users.
+- Open the live Railway application and select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. GitHub Pages shows the read-only catalogue overview; authentication and all interactive features open on Railway.
 - Passenger registration requires a phone number, a matching confirmation password, and a password of 8 to 64 characters containing uppercase, lowercase, numeric and special characters. The accepted rules are shown beside the form. Eye/show-hide controls are available on both sign-in and sign-up password fields. Public passenger registration cannot create administrator accounts.
 - There is no shared/default administrator password. To create or reset an administrator on Railway, connect to the Fareline service with `railway ssh --project <project-id> --environment production --service <service-id>`, then run `php scripts/create-admin.php` from `/var/www/html`. The script prompts for the account name, email, required phone number, and password; do not put the password in Git or a command. Passenger sign-up also requires a phone number, enforced by both the form and API, and the user phone column is NOT NULL.
 - Separate users have independent login sessions and can use the app concurrently. The live Railway production database was verified on 11 December 2026 using exact SQL COUNT(*) queries: 21 accounts (1 Admin and 20 Passengers), 50 operators, 50 buses, 150 routes, 358 stops, 2,672 route-stop links, and 27,247 fares. The complaint workflow is populated with eight clearly labelled synthetic demonstration cases (four Pending, two Under Review, one Resolved, and one Rejected), zero evidence photos, and four review-history rows. Every seeded complaint description and review remark says DEMO ONLY; these are not verified passenger reports. This live seed is distinct from the complete sample dataset produced by a fresh import of the canonical SQL file. Passenger emails ending in @gmail.com are demonstration login identifiers, not verified inboxes; sample phone numbers are not verified contact details.
@@ -80,11 +80,11 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 - Complaint evidence is stored in a persistent volume mounted at `/var/www/html/storage/uploads`, outside the public document root.
 - `fare_dispute_redressal.sql` is the only schema and population source. It creates the database, the ten ERD tables, six indexes, seven triggers, four views, starter records, route catalogue, ordered stops, fare rows, complaint scenarios, photos, and review history. Railway imports this file only when the database is absent or empty. Existing databases are preserved; if the schema does not match this file, startup stops instead of applying a second set of migrations. The Railway service does not run any other SQL population file.
 - The `/health` and `/health/` endpoints are **liveness checks** for Apache/PHP; they deliberately do not query MySQL. The container startup script authenticates to MySQL and verifies the approved schema, core data and fare integrity. A route with fewer than two ordered stops, or with any missing current downstream fare, is retained as an administrator **Draft** and excluded from passenger route/fare selection; it does not take the entire site offline. Invalid active fare amounts, empty core tables, or a schema mismatch still stop startup. Database credentials are injected through Railway variables and are not stored in Git.
-- Pushes to `main` trigger Railway deployments automatically. GitHub Pages publishes the separate static UI preview; a successful Pages deployment does not deploy or replace the Railway backend.
+- Pushes to `main` trigger Railway deployments automatically. GitHub Pages separately rebuilds the read-only overview and refreshes its route/stop/fare-example snapshot from the public Railway API; this does not deploy or replace the Railway backend.
 
 **Local development:** Follow the XAMPP steps above. The Dockerfile and Railway startup script are for the hosted deployment.
 
-**Static UI preview:** [Fareline on GitHub Pages](https://nsu-cse311-team-06.github.io/fare-dispute-redressal-system/).
+**Fareline project overview:** [Open the GitHub Pages site](https://nsu-cse311-team-06.github.io/fare-dispute-redressal-system/).
 
 ---
 

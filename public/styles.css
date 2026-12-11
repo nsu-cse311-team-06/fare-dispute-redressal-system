@@ -208,3 +208,11 @@ dialog::backdrop { background: rgb(12 36 31 / 55%); backdrop-filter: blur(2px); 
 .pages-deployment-note div { flex: 1 1 560px; }
 .pages-deployment-note strong { font-weight: 800; }
 .pages-deployment-note a { color: #0c6254; font-weight: 800; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
+
+
+/* GitHub Pages project and viva resources. */
+.pages-resource-links { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 9px 22px; align-items: center; }
+.pages-resource-links a { white-space: normal; }
+@media (max-width: 650px) {
+  .pages-resource-links { flex-direction: column; align-items: flex-start; gap: 8px; }
+}

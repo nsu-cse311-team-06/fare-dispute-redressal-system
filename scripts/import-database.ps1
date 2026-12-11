@@ -15,8 +15,10 @@ if ($DatabaseName -notmatch '^[A-Za-z0-9_]+$') { throw 'DatabaseName may contain
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $sqlPath = Join-Path $repoRoot 'fare_dispute_redressal.sql'
 $crudPath = Join-Path $repoRoot 'scripts\test-crud-all-tables.sql'
+$assertPath = Join-Path $repoRoot 'scripts\assert-database-schema.sql'
 if (-not (Test-Path -LiteralPath $sqlPath)) { throw "Authoritative SQL file not found: $sqlPath" }
 if (-not (Test-Path -LiteralPath $crudPath)) { throw "CRUD test file not found: $crudPath" }
+if (-not (Test-Path -LiteralPath $assertPath)) { throw "Schema assertion file not found: $assertPath" }
 
 $mysql = 'C:\xampp\mysql\bin\mysql.exe'
 if (-not (Test-Path -LiteralPath $mysql)) {
@@ -48,6 +50,11 @@ try {
     $crudCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $crudPath + '"'
     & $env:ComSpec /d /s /c $crudCommand
     if ($LASTEXITCODE -ne 0) { throw 'At least one table failed the CRUD integration test.' }
+
+    Write-Host 'Asserting the canonical schema, all sample tables, and fare coverage...'
+    $assertCommand = '"' + $mysql + '" ' + ($connectionArgs -join ' ') + ' ' + $DatabaseName + ' < "' + $assertPath + '"'
+    & $env:ComSpec /d /s /c $assertCommand
+    if ($LASTEXITCODE -ne 0) { throw 'The canonical schema or sample-data assertions failed.' }
 
     $verification = @"
 SELECT 'USER' AS table_name, COUNT(*) AS row_count FROM `USER`

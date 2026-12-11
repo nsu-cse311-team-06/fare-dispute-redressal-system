@@ -1,0 +1,59 @@
+name: Fareline database schema and sample-data validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clean-mysql-import:
+    name: Import canonical SQL and verify all ten tables
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: fareline-ci-only
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --user=root --password=fareline-ci-only --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      MYSQL_PWD: fareline-ci-only
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install MySQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes default-mysql-client
+
+      - name: Wait for MySQL
+        run: |
+          for attempt in $(seq 1 30); do
+            if mysql --host=127.0.0.1 --user=root --execute="SELECT 1" >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MySQL did not become ready."
+          exit 1
+
+      - name: Import the one canonical schema and population file
+        run: mysql --host=127.0.0.1 --user=root --default-character-set=utf8mb4 < fare_dispute_redressal.sql
+
+      - name: Run transactional CREATE, READ, UPDATE and DELETE on every table
+        run: mysql --host=127.0.0.1 --user=root --default-character-set=utf8mb4 fare_dispute_db < scripts/test-crud-all-tables.sql
+
+      - name: Assert schema, constraints, seeded rows and fare coverage
+        run: mysql --host=127.0.0.1 --user=root --default-character-set=utf8mb4 fare_dispute_db < scripts/assert-database-schema.sql

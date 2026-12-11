@@ -612,21 +612,22 @@ UPDATE ROUTE r LEFT JOIN ROUTE existing ON existing.route_name='Cantonment: Mirp
 UPDATE ROUTE r LEFT JOIN ROUTE existing ON existing.route_name='Champion: Vashantek to Gabtoli' AND existing.route_id<>r.route_id SET r.route_name='Champion: Vashantek to Gabtoli' WHERE r.origin='Vashantek' AND r.destination='Gabtoli' AND r.route_name LIKE 'Champion%' AND existing.route_id IS NULL;
 UPDATE ROUTE r LEFT JOIN ROUTE existing ON existing.route_name='City Link: Chittagong Road to Ghatar Char' AND existing.route_id<>r.route_id SET r.route_name='City Link: Chittagong Road to Ghatar Char' WHERE r.origin='Chittagong Road' AND r.destination='Ghatar Char' AND r.route_name LIKE 'City Link%' AND existing.route_id IS NULL;
 UPDATE ROUTE r LEFT JOIN ROUTE existing ON existing.route_name='D Link: Fulbaria to Dhamra' AND existing.route_id<>r.route_id SET r.route_name='D Link: Fulbaria to Dhamra' WHERE r.origin='Fulbaria' AND r.destination='Dhamra' AND r.route_name LIKE 'D Link%' AND existing.route_id IS NULL;
-INSERT IGNORE INTO `USER` (full_name,email,password_hash,phone,role) VALUES ('Fareline Data Administration','fareline-data-admin@example.invalid','!non-login-system-record',NULL,'Admin');
+-- Internal synthetic accounts are non-login fixtures. The reserved all-zero phone value is deliberately non-routable and exists only to satisfy USER.phone NOT NULL.
+INSERT IGNORE INTO `USER` (full_name,email,password_hash,phone,role) VALUES ('Fareline Data Administration','fareline-data-admin@example.invalid','!non-login-system-record','00000000000','Admin');
 SET @fareline_admin_id := (SELECT user_id FROM `USER` WHERE email='fareline-data-admin@example.invalid' LIMIT 1);
 INSERT IGNORE INTO `USER` (full_name,email,password_hash,phone,role) VALUES
-('Afsana Rahman','passenger01@example.invalid','!non-login-course-record',NULL,'Passenger'),
-('Mahmudul Hasan','passenger02@example.invalid','!non-login-course-record',NULL,'Passenger'),
-('Nusrat Jahan','passenger03@example.invalid','!non-login-course-record',NULL,'Passenger'),
-('Tanvir Ahmed','passenger04@example.invalid','!non-login-course-record',NULL,'Passenger'),
-('Sadia Akter','passenger05@example.invalid','!non-login-course-record',NULL,'Passenger'),
-('Imran Hossain','passenger06@example.invalid','!non-login-course-record',NULL,'Passenger'),
-('Farzana Islam','passenger07@example.invalid','!non-login-course-record',NULL,'Passenger'),
-('Rakibul Karim','passenger08@example.invalid','!non-login-course-record',NULL,'Passenger'),
-('Maliha Chowdhury','passenger09@example.invalid','!non-login-course-record',NULL,'Passenger'),
-('Sabbir Ahmed','passenger10@example.invalid','!non-login-course-record',NULL,'Passenger'),
-('Nabila Sultana','passenger11@example.invalid','!non-login-course-record',NULL,'Passenger'),
-('Raihan Kabir','passenger12@example.invalid','!non-login-course-record',NULL,'Passenger');
+('Afsana Rahman','passenger01@example.invalid','!non-login-course-record','00000000000','Passenger'),
+('Mahmudul Hasan','passenger02@example.invalid','!non-login-course-record','00000000000','Passenger'),
+('Nusrat Jahan','passenger03@example.invalid','!non-login-course-record','00000000000','Passenger'),
+('Tanvir Ahmed','passenger04@example.invalid','!non-login-course-record','00000000000','Passenger'),
+('Sadia Akter','passenger05@example.invalid','!non-login-course-record','00000000000','Passenger'),
+('Imran Hossain','passenger06@example.invalid','!non-login-course-record','00000000000','Passenger'),
+('Farzana Islam','passenger07@example.invalid','!non-login-course-record','00000000000','Passenger'),
+('Rakibul Karim','passenger08@example.invalid','!non-login-course-record','00000000000','Passenger'),
+('Maliha Chowdhury','passenger09@example.invalid','!non-login-course-record','00000000000','Passenger'),
+('Sabbir Ahmed','passenger10@example.invalid','!non-login-course-record','00000000000','Passenger'),
+('Nabila Sultana','passenger11@example.invalid','!non-login-course-record','00000000000','Passenger'),
+('Raihan Kabir','passenger12@example.invalid','!non-login-course-record','00000000000','Passenger');
 UPDATE BUS_OPERATOR SET license_no=NULL WHERE license_no LIKE 'DIR-DHK-OP-%';
 UPDATE BUS SET bus_number=NULL WHERE bus_number LIKE 'FLEET-DHK-%';
 CREATE TEMPORARY TABLE tmp_course_operators(operator_name VARCHAR(100) PRIMARY KEY,contact_phone VARCHAR(15),status VARCHAR(20)) ENGINE=InnoDB;

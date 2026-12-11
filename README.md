@@ -114,7 +114,7 @@ Open the project proposal, submitted ERD, and implementation-level schema reconc
 - **[ERD and implementation-schema reconciliation](docs/ERD-IMPLEMENTATION-RECONCILIATION.md)**
 - 🩺 **[Railway runtime and storage validation](docs/RAILWAY-RUNTIME-VALIDATION.md)**
 
-The submitted PDF records the original ERD. The implementation reconciliation note records the three nullability corrections applied by the canonical SQL and production database, including the required USER.phone constraint.
+The submitted PDF records the original ERD. The implementation reconciliation note records the intentional differences between that design notation and the authoritative canonical SQL, including required USER.phone, nullable unverified bus/operator identifiers, timestamp nullability, fare validation, and trigger-generated tracking numbers.
 
 ---
 
@@ -343,13 +343,13 @@ Run this from the repository root in PowerShell:
 
 powershell -ExecutionPolicy Bypass -File scripts/import-database.ps1
 
-The helper executes SQL directly through mysql.exe, prints exact row counts using COUNT(*), and refuses to overwrite an existing database by default. If MySQL uses port 3307, add -Port 3307.
+The helper executes SQL directly through mysql.exe, refuses to overwrite an existing database by default, runs transactional INSERT/SELECT/UPDATE/DELETE tests against all ten tables, and then asserts the 10-table schema, 13 foreign keys, 6 named indexes, 7 triggers, 4 views, sample rows in every table, mandatory phone values, and full active downstream fare coverage. If MySQL uses port 3307, add -Port 3307. The GitHub Actions database workflow independently repeats the clean import in MySQL 8.4.
 
-Only after making a backup, use -Force if you intentionally want to recreate an existing database. The original SQL begins with DROP DATABASE IF EXISTS; never run it against a database containing records you need to keep. The helper normalizes the four overlength sample bus identifiers in a temporary copy; the approved SQL file itself is unchanged.
+Only after making a backup, use -Force if you intentionally want to recreate an existing database. The original SQL begins with DROP DATABASE IF EXISTS; never run it against a database containing records you need to keep. The canonical SQL stores unpublished bus registrations and operator licence numbers as NULL, consistent with the approved nullable-column decisions. Synthetic non-login fixture accounts use a reserved all-zero phone placeholder so every seeded USER row satisfies USER.phone NOT NULL.
 
 ### Manual SQL import (advanced)
 
-The raw SQL file is the approved schema source. Prefer the helper so the canonical SQL remains untouched and the starter bus identifiers fit the declared VARCHAR(20) column.
+The raw SQL file is the approved schema and population source. The helper imports that single file and then runs the separate transactional CRUD test; it does not apply additional schema or seed scripts.
 ## ✅ Verify the Import
 
 Run the following in phpMyAdmin's **SQL** tab:

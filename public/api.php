@@ -54,6 +54,7 @@ try {
         if ($email === false || mb_strlen($email) > 100) {
             throw new InvalidArgumentException('Enter a valid email address.');
         }
+        $email = strtolower($email);
         if (!preg_match('/^01[3-9][0-9]{8}$/', $phone)) {
             throw new InvalidArgumentException('Enter a valid 11-digit Bangladesh mobile number starting with 013 to 019.');
         }
@@ -70,13 +71,20 @@ try {
         }
 
         $pdo = database();
+        $existingEmail = $pdo->prepare('SELECT user_id FROM `USER` WHERE email = ? LIMIT 1');
+        $existingEmail->execute([$email]);
+        if ($existingEmail->fetchColumn() !== false) {
+            json_response([
+                'error' => 'This email is already registered. Please sign in or use a different email address.',
+            ], 409);
+        }
         $stmt = $pdo->prepare(
             "INSERT INTO `USER` (full_name, email, password_hash, phone, role)
              VALUES (?, ?, ?, ?, 'Passenger')"
         );
         $stmt->execute([
             $name,
-            strtolower($email),
+            $email,
             password_hash($password, PASSWORD_DEFAULT),
             $phone,
         ]);
@@ -84,7 +92,7 @@ try {
         $_SESSION['user'] = [
             'user_id' => (int)$pdo->lastInsertId(),
             'full_name' => $name,
-            'email' => strtolower($email),
+            'email' => $email,
             'role' => 'Passenger',
         ];
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -414,6 +422,9 @@ try {
     if ($method === 'DELETE' && ($segments[0] ?? '') === 'photos' && isset($segments[1]) && ctype_digit($segments[1])) {
         require_csrf();
         $user = require_user();
+        if ($user['role'] === 'Admin') {
+            json_response(['error' => 'Administrators can view complaint evidence but cannot delete it.'], 403);
+        }
         $pdo = database();
         $statement = $pdo->prepare(
             'SELECT cp.photo_id, cp.file_path, c.passenger_id
@@ -423,7 +434,7 @@ try {
         );
         $statement->execute([(int)$segments[1]]);
         $photo = $statement->fetch();
-        if (!$photo || ($user['role'] !== 'Admin' && (int)$photo['passenger_id'] !== (int)$user['user_id'])) {
+        if (!$photo || (int)$photo['passenger_id'] !== (int)$user['user_id']) {
             json_response(['error' => 'Photo not found.'], 404);
         }
         $delete = $pdo->prepare('DELETE FROM COMPLAINT_PHOTO WHERE photo_id = ?');
@@ -475,9 +486,12 @@ try {
         && isset($segments[1], $segments[2]) && ctype_digit($segments[1]) && $segments[2] === 'photos') {
         require_csrf();
         $user = require_user();
+        if ($user['role'] === 'Admin') {
+            json_response(['error' => 'Administrators can view complaint evidence but cannot upload it.'], 403);
+        }
         $pdo = database();
         $complaint = complaint_row($pdo, (int)$segments[1]);
-        if (!$complaint || ($user['role'] !== 'Admin' && (int)$complaint['passenger_id'] !== (int)$user['user_id'])) {
+        if (!$complaint || (int)$complaint['passenger_id'] !== (int)$user['user_id']) {
             json_response(['error' => 'Complaint not found.'], 404);
         }
         $upload = $_FILES['photo'] ?? null;
@@ -526,7 +540,10 @@ try {
 
         if ($method === 'PUT' && count($segments) === 2) {
             require_csrf();
-            if ($user['role'] !== 'Admin' && in_array($existing['status'], ['Resolved', 'Rejected'], true)) {
+            if ($user['role'] === 'Admin') {
+                json_response(['error' => 'Administrators cannot edit passenger complaints. Use Review to record a decision.'], 403);
+            }
+            if (in_array($existing['status'], ['Resolved', 'Rejected'], true)) {
                 json_response(['error' => 'This complaint is closed and can no longer be edited.'], 409);
             }
             $data = request_data();
@@ -556,7 +573,10 @@ try {
 
         if ($method === 'DELETE' && count($segments) === 2) {
             require_csrf();
-            if ($user['role'] !== 'Admin' && in_array($existing['status'], ['Resolved', 'Rejected'], true)) {
+            if ($user['role'] === 'Admin') {
+                json_response(['error' => 'Administrators cannot delete passenger complaints. Use Review to record a decision.'], 403);
+            }
+            if (in_array($existing['status'], ['Resolved', 'Rejected'], true)) {
                 json_response(['error' => 'This complaint is closed and can no longer be deleted.'], 409);
             }
             $photoPaths = $pdo->prepare(
@@ -825,6 +845,12 @@ try {
 } catch (InvalidArgumentException $exception) {
     json_response(['error' => $exception->getMessage()], 422);
 } catch (PDOException $exception) {
+    if ($method === 'POST' && $segments === ['auth', 'register']
+        && (int)($exception->errorInfo[1] ?? 0) === 1062) {
+        json_response([
+            'error' => 'This email is already registered. Please sign in or use a different email address.',
+        ], 409);
+    }
     error_log('[fare-dispute] Database operation failed: ' . $exception->getMessage());
     $status = in_array((string)$exception->getCode(), ['23000', '45000'], true) ? 409 : 503;
     $message = $status === 409

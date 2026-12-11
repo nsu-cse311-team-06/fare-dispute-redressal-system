@@ -178,7 +178,8 @@ function complaint_row(PDO $pdo, int $complaintId): ?array
         'SELECT c.complaint_id, c.tracking_number, c.passenger_id, c.bus_id, c.fare_id,
                 c.journey_date, c.journey_time, c.amount_paid, c.description, c.status, c.filed_at,
                 p.full_name AS passenger_name, p.email AS passenger_email,
-                bo.operator_name, r.route_id, r.route_name, sf.stop_name AS boarding_stop, st.stop_name AS destination_stop,
+                b.bus_number, b.bus_type, bo.operator_name, r.route_id, r.route_name,
+                sf.stop_name AS boarding_stop, st.stop_name AS destination_stop,
                 f.approved_fare, (c.amount_paid - f.approved_fare) AS fare_difference
          FROM COMPLAINT c
          JOIN `USER` p ON p.user_id = c.passenger_id

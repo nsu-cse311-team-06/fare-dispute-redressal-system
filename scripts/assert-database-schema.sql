@@ -11,6 +11,7 @@ BEGIN
     DECLARE v_checks INT DEFAULT 0;
     DECLARE v_empty_tables INT DEFAULT 0;
     DECLARE v_bad_phones INT DEFAULT 0;
+    DECLARE v_email_unique INT DEFAULT 0;
     DECLARE v_nullable INT DEFAULT 0;
     DECLARE v_fare_columns INT DEFAULT 0;
     DECLARE v_missing_fares INT DEFAULT 0;
@@ -52,6 +53,15 @@ BEGIN
 
     SELECT COUNT(*) INTO v_bad_phones
       FROM `USER` WHERE phone IS NULL OR TRIM(phone) = '';
+
+    SELECT COUNT(*) INTO v_email_unique
+      FROM information_schema.statistics
+     WHERE table_schema = DATABASE()
+       AND table_name = 'USER'
+       AND index_name = 'uq_user_email'
+       AND non_unique = 0
+       AND column_name = 'email';
+
 
     SELECT COUNT(*) INTO v_nullable
       FROM information_schema.columns
@@ -102,6 +112,9 @@ BEGIN
     END IF;
     IF v_bad_phones <> 0 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'USER.phone sample values must be non-NULL and non-empty';
+    END IF;
+    IF v_email_unique <> 1 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'USER.email must have a unique database constraint';
     END IF;
     IF v_nullable <> 3 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Phone, operator licence, or bus registration nullability differs from canonical SQL';

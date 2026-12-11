@@ -584,14 +584,17 @@ function complaintTable(items, admin = false) {
       <td>${money(item.fare_difference)}</td>
       <td>${statusBadge(item.status)}</td>
       <td><div class="row-actions">
-        ${admin ? `<button class="button button-quiet" data-action="review" data-id="${item.complaint_id}" aria-label="Review complaint ${escapeHtml(item.tracking_number)}">Review</button>` : ""}
-        ${item.photos?.length ? `<button class="button button-quiet" data-action="show-photos" data-id="${item.complaint_id}" data-count="${item.photos.length}">Evidence (${item.photos.length})</button>` : ""}
-        <button class="button button-quiet" data-action="edit-complaint" data-id="${item.complaint_id}" aria-label="Edit complaint ${escapeHtml(item.tracking_number)}">Edit</button>
-        <button class="button button-quiet" data-action="delete-complaint" data-id="${item.complaint_id}" aria-label="Delete complaint ${escapeHtml(item.tracking_number)}">Delete</button>
+        ${admin ? `
+          <button class="button button-quiet" data-action="review" data-id="${item.complaint_id}" aria-label="Review complaint ${escapeHtml(item.tracking_number)}">Review</button>
+          <button class="button button-quiet" data-action="view-complaint" data-id="${item.complaint_id}" aria-label="View complaint ${escapeHtml(item.tracking_number)}">View</button>
+        ` : `
+          ${item.photos?.length ? `<button class="button button-quiet" data-action="show-photos" data-id="${item.complaint_id}" data-count="${item.photos.length}">Evidence (${item.photos.length})</button>` : ""}
+          <button class="button button-quiet" data-action="edit-complaint" data-id="${item.complaint_id}" aria-label="Edit complaint ${escapeHtml(item.tracking_number)}">Edit</button>
+          <button class="button button-quiet" data-action="delete-complaint" data-id="${item.complaint_id}" aria-label="Delete complaint ${escapeHtml(item.tracking_number)}">Delete</button>
+        `}
       </div></td>
     </tr>`).join("")}</tbody></table></div>`;
 }
-
 function statusBadge(status) {
   const css = status === "Resolved" ? "status-resolved" :
     status === "Rejected" ? "status-rejected" :
@@ -944,6 +947,43 @@ async function openComplaintEditor(id) {
     </form>`);
 }
 
+
+async function openComplaintViewer(id) {
+  const { item } = await request(`complaints/${id}`);
+  const journeyTime = item.journey_time ? String(item.journey_time).slice(0, 5) : "Not recorded";
+  const bus = [item.bus_number, item.bus_type].filter(Boolean).join(" - ") || String(item.bus_id);
+  const details = [
+    ["Tracking number", item.tracking_number],
+    ["Passenger", `${item.passenger_name} (${item.passenger_email})`],
+    ["Route", item.route_name],
+    ["Boarding stop", item.boarding_stop],
+    ["Destination", item.destination_stop],
+    ["Bus", bus],
+    ["Journey date", item.journey_date],
+    ["Journey time", journeyTime],
+    ["Amount paid", money(item.amount_paid)],
+    ["Approved fare", money(item.approved_fare)],
+    ["Difference", money(item.fare_difference)],
+    ["Status", item.status],
+    ["Filed at", item.filed_at],
+    ["Passenger's description", item.description || "No description supplied"],
+  ];
+  const rows = details.map(([label, value]) =>
+    `<tr><th scope="row">${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`
+  ).join("");
+  const photos = item.photos || [];
+  const evidence = photos.length
+    ? `<div class="evidence-list">${photos.map((photo, index) =>
+        `<a class="evidence-link" href="api.php?path=photos%2F${photo.photo_id}" target="_blank" rel="noopener">View evidence image ${index + 1}</a>`
+      ).join("")}</div>`
+    : `<p class="muted">No evidence photos are attached to this complaint.</p>`;
+  dialog("View complaint " + item.tracking_number, `
+    <p class="muted">Original passenger-submitted details. This view is read-only.</p>
+    <div class="table-wrap"><table><tbody>${rows}</tbody></table></div>
+    <section class="panel" style="margin-top:14px"><h3>Evidence photos</h3>${evidence}</section>
+  `);
+}
+
 async function openReviewForm(selectedComplaintId = "") {
   const result = await request("complaints");
   const cases = result.items;
@@ -1015,6 +1055,8 @@ document.addEventListener("click", async (event) => {
       else if (state.page === "admin" && state.manageResource === "route-stops") await loadStops();
       else await loadLookups();
       await render();
+    } else if (action === "view-complaint") {
+      await openComplaintViewer(button.dataset.id);
     } else if (action === "edit-complaint") {
       await openComplaintEditor(button.dataset.id);
     } else if (action === "delete-complaint") {

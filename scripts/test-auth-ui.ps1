@@ -125,7 +125,7 @@ if ($mainCacheBusted) {
     $failed++
 }
 
-$pagesFaviconIncluded = $builder.Contains('for name in ("index.html", "app.js", "styles.css", "favicon.svg"):')
+$pagesFaviconIncluded = $builder -match 'shutil\.copy2\(ROOT / "public" / "favicon\.svg", SITE / "favicon\.svg"\)'
 if ($pagesFaviconIncluded) {
     Write-Host "PASS  Pages preview includes the branded favicon asset" -ForegroundColor Green
 } else {
@@ -133,14 +133,14 @@ if ($pagesFaviconIncluded) {
     $failed++
 }
 
-$pagesAssetsVersioned = ($builder -match 're\.subn\([\s\S]{0,180}href="styles\\.css\\\?v=') -and
-    ($builder -match 're\.subn\([\s\S]{0,180}src="app\\.js\\\?v=') -and
-    ($builder -match 'f''href="styles\.css\?v=\{version\}"''') -and
-    ($builder -match 'f''src="app\.js\?v=\{version\}"''')
-if ($pagesAssetsVersioned) {
-    Write-Host "PASS  Pages builder rewrites both asset URLs with the deployment version" -ForegroundColor Green
+$pagesOverviewAssets = ($builder -match 'SOURCE / "index\.html"') -and
+    ($builder -match 'shutil\.copy2\(SOURCE / "styles\.css", SITE / "styles\.css"\)') -and
+    ($builder -match 'shutil\.copy2\(SOURCE / "app\.js", SITE / "app\.js"\)') -and
+    ($builder -match 'shutil\.copy2\(SNAPSHOT, SITE / "live-data\.json"\)')
+if ($pagesOverviewAssets) {
+    Write-Host "PASS  Pages builder publishes the dedicated overview and catalogue snapshot" -ForegroundColor Green
 } else {
-    Write-Host "FAIL  Pages builder rewrites both asset URLs with the deployment version" -ForegroundColor Red
+    Write-Host "FAIL  Pages builder publishes the dedicated overview and catalogue snapshot" -ForegroundColor Red
     $failed++
 }
 

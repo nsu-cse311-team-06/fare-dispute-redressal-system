@@ -21,6 +21,17 @@ docker exec "$CONTAINER" sh -ec '
     test -d "$upload_dir"
     test "$(stat -c "%U:%G" "$upload_dir")" = "www-data:www-data"
     test "$(stat -c "%a" "$upload_dir")" = "750"
+
+    # The runtime image must contain only the files required to serve Fareline.
+    test -f /var/www/html/fare_dispute_redressal.sql
+    test -d /var/www/html/public
+    test -d /var/www/html/src
+    for path in /var/www/html/private /var/www/html/docs /var/www/html/data /var/www/html/pages-preview /var/www/html/scripts /var/www/html/README.md; do
+        if [ -e "$path" ]; then
+            echo "Development-only or private path leaked into the runtime image: $path" >&2
+            exit 1
+        fi
+    done
 '
 
 docker exec "$CONTAINER" su -s /bin/sh www-data -c 'printf "runtime-check\\n" > /var/www/html/storage/uploads/.runtime-write-check && test -s /var/www/html/storage/uploads/.runtime-write-check && rm -f /var/www/html/storage/uploads/.runtime-write-check'

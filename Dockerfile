@@ -13,7 +13,7 @@ RUN apt-get update \
 # enabling prefork, then assert the final Apache module list during the build.
 RUN sed -ri 's!/var/www/html!/var/www/html/public!g' \
       /etc/apache2/sites-available/*.conf /etc/apache2/apache2.conf \
-    && printf 'AliasMatch ^/health/?$ /var/www/html/public/health/index.php\n<Directory /var/www/html/public>\nOptions -Indexes\nAllowOverride None\nRequire all granted\n</Directory>\n' \
+    && printf 'ServerName localhost\nAliasMatch ^/health/?$ /var/www/html/public/health/index.php\n<Directory /var/www/html/public>\nOptions -Indexes\nAllowOverride None\nRequire all granted\n</Directory>\n' \
       > /etc/apache2/conf-available/fareline.conf \
     && a2enconf fareline \
     && for module_file in /etc/apache2/mods-enabled/mpm_*.load; do \
@@ -27,7 +27,10 @@ RUN sed -ri 's!/var/www/html!/var/www/html/public!g' \
     && if [ "$mpm_count" -ne 1 ]; then echo "Expected exactly one Apache MPM; found $mpm_count" >&2; apachectl -M; exit 1; fi
 
 COPY docker/php.ini /usr/local/etc/php/conf.d/fareline.ini
-COPY . /var/www/html/
+COPY public/ /var/www/html/public/
+COPY src/ /var/www/html/src/
+COPY storage/ /var/www/html/storage/
+COPY fare_dispute_redressal.sql /var/www/html/fare_dispute_redressal.sql
 COPY docker/entrypoint.sh /usr/local/bin/fareline-entrypoint
 
 RUN chmod 0755 /usr/local/bin/fareline-entrypoint \

@@ -183,7 +183,7 @@ The original ERD is stored at **docs/CSE311L_Team06_ERD_Schema_Design.pdf**. The
 
 ### 6.3 Important constraints
 - USER.email is unique; the application also normalizes addresses before checking and inserting.
-- USER.phone is nullable in the database; public passenger registration requires a valid phone number through application validation.
+- USER.phone is nullable in the canonical clean-install SQL to follow the submitted ERD; live Railway production intentionally enforces NOT NULL as a stricter integrity rule so every production USER row has a phone value. Public passenger registration also validates a Bangladesh phone number through application validation.
 - BUS_OPERATOR.license_no is NOT NULL UNIQUE.
 - BUS.bus_number is NOT NULL UNIQUE.
 - ROUTE_STOP prevents duplicate route/stop membership and duplicate stop-order values within one route.
@@ -419,7 +419,7 @@ The Docker build uses an explicit runtime file allow-list. Repository-only mater
 
 ### 12.3 Live production audit and known differences
 
-The 12 December 2026 read-only production audit recorded 24 USER rows (one Admin and 23 Passengers), 50 BUS_OPERATOR rows, 50 BUS rows, 150 ROUTE rows, 358 STOP rows, 2,672 ROUTE_STOP rows, 27,247 FARE rows, 9 COMPLAINT rows, zero COMPLAINT_PHOTO rows, and 5 COMPLAINT_REVIEW rows. All 24 phone values were populated and non-blank; there were no case-insensitive duplicate email groups. These are counts at the audit time, not fixed project constants.
+The 12 December 2026 read-only production audit recorded 24 USER rows (one Admin and 23 Passengers), 50 BUS_OPERATOR rows, 50 BUS rows, 150 ROUTE rows, 358 STOP rows, 2,672 ROUTE_STOP rows, 27,247 FARE rows, 9 COMPLAINT rows, zero COMPLAINT_PHOTO rows, and 5 COMPLAINT_REVIEW rows. All 24 phone values were populated and non-blank; there were no case-insensitive duplicate email groups. These are counts at the audit time, not fixed project constants. Live Railway production intentionally enforces `USER.phone VARCHAR(15) NOT NULL`, a stricter production integrity policy than the nullable submitted ERD/canonical clean-install target; this is not a pending migration. Public passenger registration also validates a Bangladesh phone number.
 
 The same audit found live composite-index column order differences compared with the canonical SQL:
 

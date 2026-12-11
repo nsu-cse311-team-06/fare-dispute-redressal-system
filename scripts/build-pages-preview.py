@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "_site"
 SITE.mkdir(exist_ok=True)
 
-for name in ("index.html", "app.js", "styles.css"):
+for name in ("index.html", "app.js", "styles.css", "favicon.svg"):
     shutil.copy2(ROOT / "public" / name, SITE / name)
 
 index = SITE / "index.html"

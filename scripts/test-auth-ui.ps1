@@ -4,6 +4,7 @@ $app = Get-Content (Join-Path $root "public\app.js") -Raw
 $api = Get-Content (Join-Path $root "public\api.php") -Raw
 $css = Get-Content (Join-Path $root "public\styles.css") -Raw
 $index = Get-Content (Join-Path $root "public\index.html") -Raw
+$favicon = Get-Content (Join-Path $root "public\favicon.svg") -Raw
 $builder = Get-Content (Join-Path $root "scripts\build-pages-preview.py") -Raw
 $entrypoint = Get-Content (Join-Path $root "docker\entrypoint.sh") -Raw
 
@@ -75,6 +76,15 @@ foreach ($check in $checks) {
     }
 }
 
+$faviconValid = ($index -match 'rel="icon" type="image/svg\+xml" href="favicon\.svg') -and
+    ($favicon -match '<svg') -and ($favicon -match '#102f2d') -and ($favicon -match '#a4c73e')
+if ($faviconValid) {
+    Write-Host "PASS  Site declares a valid branded SVG favicon" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  Site declares a valid branded SVG favicon" -ForegroundColor Red
+    $failed++
+}
+
 if ($app.Contains('join(" ? ")')) {
     Write-Host "FAIL  Route sequence contains the old question-mark placeholder" -ForegroundColor Red
     $failed++
@@ -86,6 +96,14 @@ if ($mainCacheBusted) {
     Write-Host "PASS  Main app uses versioned JS and CSS asset URLs" -ForegroundColor Green
 } else {
     Write-Host "FAIL  Main app uses versioned JS and CSS asset URLs" -ForegroundColor Red
+    $failed++
+}
+
+$pagesFaviconIncluded = $builder.Contains('for name in ("index.html", "app.js", "styles.css", "favicon.svg"):')
+if ($pagesFaviconIncluded) {
+    Write-Host "PASS  Pages preview includes the branded favicon asset" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  Pages preview includes the branded favicon asset" -ForegroundColor Red
     $failed++
 }
 

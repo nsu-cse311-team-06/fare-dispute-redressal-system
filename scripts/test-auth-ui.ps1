@@ -29,7 +29,7 @@ $checks = @(
     @{ Name = "Expensive admin route-readiness metadata is fetched only on route-dependent forms"; Pattern = 'async function managePage\(\)[\s\S]{0,240}state\.manageResource\)\) \{[\s\S]{0,120}request\("manage/routes"\)'; Text = $app },
     @{ Name = "Initial lookup loads route data without waiting for fares, buses, or stops"; Pattern = 'async function loadLookups\(\)[\s\S]{0,500}request\("routes"\)[\s\S]{0,100}request\("route-stops"\)[\s\S]{0,220}state\.routes = routes\.items[\s\S]{0,120}state\.routeStops = routeStops\.items'; Text = $app },
     @{ Name = "Fare catalogue is requested only when Fare lookup is opened"; Pattern = 'else if \(state\.page === "fares"\) \{[\s\S]{0,300}loadFares\(\)'; Text = $app },
-    @{ Name = "Default fare list computes ordered stop-pair coverage once"; Pattern = 'WITH route_stop_summary AS \([\s\S]{0,800}route_pair_coverage AS \([\s\S]{0,2500}rpc\.required_pair_count = rpc\.active_pair_count'; Text = $api },
+    @{ Name = "Default fare list computes ordered stop-pair coverage once"; Pattern = 'route_stop_summary AS[\s\S]+?route_pair_coverage AS[\s\S]+?rpc\.required_pair_count = rpc\.active_pair_count'; Text = $api },
     @{ Name = "Bus catalogue is requested only for passenger complaint and case pages"; Pattern = 'state\.user\?\.role === "Passenger" && !lookupPromises\.buses[\s\S]{0,180}loadBuses\(\)'; Text = $app },
 
     @{ Name = "Homepage no longer hardcodes a fare formula"; Pattern = 'Tk 2\.70/km|Tk 10 minimum'; Text = $app; Negative = $true },

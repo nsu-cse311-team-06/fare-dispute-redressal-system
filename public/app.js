@@ -660,23 +660,34 @@ async function loadReports() {
 }
 
 async function renderAdmin() {
+  const requestedPage = state.page;
+  const requestedTab = state.adminTab;
+  const requestedResource = state.manageResource;
   const tabs = [
     ["overview", "Overview"],
     ["manage", "Manage data"],
     ["reviews", "Review history"],
   ];
   let content = "";
-  if (state.adminTab === "overview") content = await adminOverview();
-  if (state.adminTab === "manage") content = await managePage();
-  if (state.adminTab === "reviews") content = await reviewsPage();
+  if (requestedTab === "overview") content = await adminOverview();
+  if (requestedTab === "manage") content = await managePage();
+  if (requestedTab === "reviews") content = await reviewsPage();
+
+  // A slower request from an earlier tab must never overwrite the screen the
+  // administrator selected while that request was still in flight.
+  if (state.page !== requestedPage || state.adminTab !== requestedTab ||
+      (requestedTab === "manage" && state.manageResource !== requestedResource)) {
+    return;
+  }
+
   const tabNavigation = `<div class="admin-tabs" role="group" aria-label="Admin desk sections" style="margin:0 0 16px">${tabs.map(([key, label]) =>
-    `<button class="admin-tab ${state.adminTab === key ? "active" : ""}" type="button" aria-pressed="${state.adminTab === key}" data-action="admin-tab" data-tab="${key}">${label}</button>`
+    `<button class="admin-tab ${requestedTab === key ? "active" : ""}" type="button" aria-pressed="${requestedTab === key}" data-action="admin-tab" data-tab="${key}">${label}</button>`
   ).join("")}</div>`;
   const headingEnd = content.indexOf("</div>");
   app.innerHTML = headingEnd === -1
     ? `${tabNavigation}${content}`
     : `${content.slice(0, headingEnd + 6)}${tabNavigation}${content.slice(headingEnd + 6)}`;
-  if (state.adminTab === "overview") loadReports();
+  if (requestedTab === "overview") loadReports();
 }
 
 async function managePage() {

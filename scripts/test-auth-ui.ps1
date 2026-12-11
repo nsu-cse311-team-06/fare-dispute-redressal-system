@@ -23,11 +23,14 @@ $checks = @(
     @{ Name = "Create account header button has a click handler"; Pattern = 'createAccountButton"\)\.addEventListener\("click"'; Text = $app },
     @{ Name = "Pages account actions route to the live registration and login screens"; Pattern = 'fareline-production\.up\.railway\.app/\?auth=(?:register|login)'; Text = $app },
     @{ Name = "Direct auth query parameter selects the requested form"; Pattern = 'requestedAuthMode === "login" \|\| requestedAuthMode === "register"'; Text = $app },
-    @{ Name = "Frontend reads actual route records from API responses"; Pattern = 'state\.routes = results\[0\]\.items'; Text = $app },
-    @{ Name = "Frontend reads actual fare records from API responses"; Pattern = 'state\.fares = results\[2\]\.items'; Text = $app },
+    @{ Name = "Frontend reads actual route records from API responses"; Pattern = 'state\.routes = routes\.items[\s\S]{0,120}state\.routeStops = routeStops\.items'; Text = $app },
+    @{ Name = "Frontend reads actual fare records from API responses"; Pattern = 'state\.fares = items[\s\S]{0,120}return items'; Text = $app },
     @{ Name = "Bus manager loads the operator lookup before rendering its form"; Pattern = 'if \(state\.manageResource === "buses"\) \{[\s\S]{0,160}request\("manage/operators"\)[\s\S]{0,100}state\.operators = lookup\.items'; Text = $app },
     @{ Name = "Expensive admin route-readiness metadata is fetched only on route-dependent forms"; Pattern = 'async function managePage\(\)[\s\S]{0,240}state\.manageResource\)\) \{[\s\S]{0,120}request\("manage/routes"\)'; Text = $app },
-    @{ Name = "Routine lookup refresh loads only passenger lookups"; Pattern = 'async function loadLookups\(\)[\s\S]{0,500}state\.routeStops = results\[4\]\.items;\s*\}'; Text = $app },
+    @{ Name = "Initial lookup loads route data without waiting for fares, buses, or stops"; Pattern = 'async function loadLookups\(\)[\s\S]{0,500}request\("routes"\)[\s\S]{0,100}request\("route-stops"\)[\s\S]{0,220}state\.routes = routes\.items[\s\S]{0,120}state\.routeStops = routeStops\.items'; Text = $app },
+    @{ Name = "Fare catalogue is requested only when Fare lookup is opened"; Pattern = 'else if \(state\.page === "fares"\) \{[\s\S]{0,300}loadFares\(\)'; Text = $app },
+    @{ Name = "Default fare list computes ordered stop-pair coverage once"; Pattern = 'WITH route_stop_summary AS \([\s\S]{0,800}route_pair_coverage AS \([\s\S]{0,2500}rpc\.required_pair_count = rpc\.active_pair_count'; Text = $api },
+    @{ Name = "Bus catalogue is requested only for passenger complaint and case pages"; Pattern = 'state\.user\?\.role === "Passenger" && !lookupPromises\.buses[\s\S]{0,180}loadBuses\(\)'; Text = $app },
 
     @{ Name = "Homepage no longer hardcodes a fare formula"; Pattern = 'Tk 2\.70/km|Tk 10 minimum'; Text = $app; Negative = $true },
     @{ Name = "All form controls receive consistent Required and Optional markers"; Pattern = 'function decorateFormFields\(root\)[\s\S]{0,700}required-indicator[\s\S]{0,350}optional-indicator'; Text = $app },
@@ -60,7 +63,8 @@ $checks = @(
 
     @{ Name = "Password controls use a valid associated label without nesting a button inside it"; Pattern = '<div class="field span-2">\s*<label for="\$\{id\}">[\s\S]{0,350}<button class="password-toggle"'; Text = $app },
     @{ Name = "Form submissions announce busy state and prevent duplicate submission"; Pattern = 'form\.setAttribute\("aria-busy", "true"\)[\s\S]{0,200}submitButton\.disabled = true[\s\S]{0,150}submitButton\.textContent = "Please wait'; Text = $app },
-    @{ Name = "Admin section controls expose their selected state"; Pattern = 'admin-tabs" role="group" aria-label="Admin desk sections"[\s\S]{0,200}aria-pressed="\$\{state\.adminTab === key\}"'; Text = $app },
+    @{ Name = "Admin section controls expose their selected state"; Pattern = 'admin-tabs" role="group" aria-label="Admin desk sections"[\s\S]{0,200}aria-pressed="\$\{requestedTab === key\}"'; Text = $app },
+    @{ Name = "Admin tab rendering discards stale asynchronous results"; Pattern = 'const requestedPage = state\.page;[\s\S]{0,1200}state\.adminTab !== requestedTab[\s\S]{0,180}return;'; Text = $app },
     @{ Name = "Admin data selectors expose their selected state"; Pattern = 'admin-tabs" role="group" aria-label="Manage data type"[\s\S]{0,200}aria-pressed="\$\{state\.manageResource === key\}"'; Text = $app },
     @{ Name = "Admin table column names use consistent title casing"; Pattern = 'operator_name: "Operator"[\s\S]{0,800}destination_stop: "Destination stop"'; Text = $app },
     @{ Name = "Admin row actions have contextual accessible names"; Pattern = 'aria-label="Edit \$\{escapeHtml\(config\.singular\)\}:[\s\S]{0,250}aria-label="Delete \$\{escapeHtml\(config\.singular\)\}:'; Text = $app },
@@ -90,11 +94,11 @@ if ($resourceRefreshIsScoped) {
     $failed++
 }
 
-$fareCatalogueRefreshIsSelective = $app -match 'async function refreshLookupsAfterManage\(resource\)[\s\S]{0,700}resource === "fares"[\s\S]{0,120}request\("fares"\)'
-if ($fareCatalogueRefreshIsSelective) {
-    Write-Host "PASS  Large fare catalogue refresh occurs only after fare changes" -ForegroundColor Green
+$fareCatalogueRefreshIsDeferred = $app -match 'resource === "fares"[\s\S]{0,250}lookupPromises\.fares = null;[\s\S]{0,100}state\.fares = \[\]'
+if ($fareCatalogueRefreshIsDeferred) {
+    Write-Host "PASS  Fare edits defer the passenger catalogue reload until Fare lookup is opened" -ForegroundColor Green
 } else {
-    Write-Host "FAIL  Large fare catalogue refresh occurs only after fare changes" -ForegroundColor Red
+    Write-Host "FAIL  Fare edits defer the passenger catalogue reload until Fare lookup is opened" -ForegroundColor Red
     $failed++
 }
 

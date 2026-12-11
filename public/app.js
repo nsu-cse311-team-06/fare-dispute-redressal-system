@@ -367,13 +367,20 @@ function authPage() {
       <form class="form-grid" data-form="auth" data-mode="${registering ? "register" : "login"}">
         ${registering ? `<label class="field span-2">Full name<input name="full_name" maxlength="100" autocomplete="name" required></label>` : ""}
         <label class="field span-2">Email address<input name="email" type="email" maxlength="100" autocomplete="email" required></label>
-        ${registering ? `<label class="field span-2">Phone number<input name="phone" type="tel" inputmode="tel" maxlength="15" pattern="[+]?[0-9]{7,15}" autocomplete="tel" placeholder="e.g. 01712345678" required></label>` : ""}
-        <label class="field span-2">Password<input name="password" type="password" minlength="${registering ? "10" : "1"}" autocomplete="${registering ? "new-password" : "current-password"}" required></label>
-        <div class="form-actions"><button class="button" type="submit">${registering ? "Create passenger account" : "Sign in"}</button></div>
+        ${registering ? `<label class="field span-2">Phone number <span class="required-indicator">Required</span><input name="phone" type="tel" inputmode="tel" maxlength="15" pattern="[+]?[0-9]{7,15}" autocomplete="tel" placeholder="e.g. 01712345678" aria-required="true" required><span class="form-hint">Required for every new passenger account. Enter 7–15 digits.</span></label>` : ""}
+        <label class="field span-2">Password
+          <div class="password-input-wrap">
+            <input id="authPassword" name="password" type="password" minlength="${registering ? "10" : "1"}" autocomplete="${registering ? "new-password" : "current-password"}" required>
+            <button class="password-toggle" type="button" data-action="toggle-password" data-target="authPassword" aria-label="Show password" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </label>
+        <div class="form-actions auth-actions">
+          <button class="button" type="submit">${registering ? "Create new account" : "Sign in"}</button>
+          <button class="button button-light" type="button" data-action="auth-mode" data-mode="${registering ? "login" : "register"}">${registering ? "Back to sign in" : "Create new account"}</button>
+        </div>
       </form>
-      <div class="auth-switch"><span>${registering ? "Already registered?" : "New to Fareline?"}</span>
-        <button data-action="auth-mode" data-mode="${registering ? "login" : "register"}">${registering ? "Sign in" : "Create a passenger account"}</button>
-      </div>
       ${!registering ? '<p class="form-hint">Administrator? Sign in here with your provisioned Admin account. The Admin Desk appears after login.</p>' : ""}
     </section>`;
 }
@@ -757,6 +764,17 @@ document.addEventListener("click", async (event) => {
     if (action === "auth-mode") {
       state.authMode = button.dataset.mode;
       setPage("auth");
+    } else if (action === "toggle-password") {
+      const passwordInput = document.getElementById(button.dataset.target);
+      if (passwordInput) {
+        const isHidden = passwordInput.type === "password";
+        passwordInput.type = isHidden ? "text" : "password";
+        button.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+        button.setAttribute("aria-pressed", String(isHidden));
+        button.innerHTML = isHidden
+          ? '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.1 3.8M6.2 6.2C3.5 8.1 2 12 2 12s3.6 7 10 7c1 0 1.9-.2 2.8-.5"/></svg>'
+          : '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+      }
     } else if (action === "admin-tab") {
       state.adminTab = button.dataset.tab;
       await render();

@@ -26,6 +26,9 @@ $checks = @(
     @{ Name = "Frontend reads actual route records from API responses"; Pattern = 'state\.routes = results\[0\]\.items'; Text = $app },
     @{ Name = "Frontend reads actual fare records from API responses"; Pattern = 'state\.fares = results\[2\]\.items'; Text = $app },
     @{ Name = "Bus manager loads the operator lookup before rendering its form"; Pattern = 'if \(state\.manageResource === "buses"\) \{[\s\S]{0,160}request\("manage/operators"\)[\s\S]{0,100}state\.operators = lookup\.items'; Text = $app },
+    @{ Name = "Expensive admin route-readiness metadata is fetched only on route-dependent forms"; Pattern = 'async function managePage\(\)[\s\S]{0,240}state\.manageResource\)\) \{[\s\S]{0,120}request\("manage/routes"\)'; Text = $app },
+    @{ Name = "Routine lookup refresh does not recalculate the full admin route-readiness report"; Pattern = 'async function loadLookups\(\)[\s\S]{0,700}state\.routeStops = results\[4\]\.items;[\s\S]{0,250}Admin route-readiness metadata'; Text = $app },
+
     @{ Name = "Homepage no longer hardcodes a fare formula"; Pattern = 'Tk 2\.70/km|Tk 10 minimum'; Text = $app; Negative = $true },
     @{ Name = "All form controls receive consistent Required and Optional markers"; Pattern = 'function decorateFormFields\(root\)[\s\S]{0,700}required-indicator[\s\S]{0,350}optional-indicator'; Text = $app },
     @{ Name = "Page navigation resets scroll so sticky headers cannot cover controls"; Pattern = 'function setPage\(page\)[\s\S]{0,160}window\.scrollTo\(0, 0\)'; Text = $app },

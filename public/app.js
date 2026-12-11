@@ -199,9 +199,8 @@ async function loadLookups() {
   state.fares = results[2].items;
   state.stops = results[3].items;
   state.routeStops = results[4].items;
-  state.adminRoutes = state.user?.role === "Admin"
-    ? (await request("manage/routes")).items
-    : [];
+  // Admin route-readiness metadata is loaded only for forms that need route lookups.
+  // Keeping it out of routine refreshes avoids re-evaluating every stop pair after unrelated CRUD.
 }
 
 function renderAccount() {
@@ -618,6 +617,9 @@ async function renderAdmin() {
 
 async function managePage() {
   const config = resourceConfig[state.manageResource];
+  if (state.user?.role === "Admin" && ["fares", "route-stops"].includes(state.manageResource)) {
+    state.adminRoutes = (await request("manage/routes")).items;
+  }
   if (state.manageResource === "buses") {
     const lookup = await request("manage/operators");
     state.operators = lookup.items;

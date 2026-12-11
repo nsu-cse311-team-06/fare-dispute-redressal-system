@@ -59,8 +59,7 @@ Post-deployment smoke checks confirmed HTTP 200 responses for the live app, its 
 
 ### phpMyAdmin schema verification note
 
-When querying `information_schema` in phpMyAdmin, `DATABASE()` means whichever schema is currently selected in the SQL context. If the active context is `information_schema`, a query filtered with `TABLE_SCHEMA = DATABASE()` can return zero even though `fare_dispute_db` contains the project tables. Check the active context with SELECT DATABASE();, or avoid ambiguity by using the explicit project schema name:
-
+When querying `information_schema` in phpMyAdmin, `DATABASE()` means whichever schema is currently selected in the SQL context. If the active context is `information_schema`, a query filtered with `TABLE_SCHEMA = DATABASE()` can return zero even though `fare_dispute_db` contains the project tables. Check the active context with `SELECT DATABASE();`, or avoid ambiguity by using the explicit project schema name:
 
 ```sql
 SELECT COUNT(*) AS total_base_tables
@@ -83,6 +82,7 @@ ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX;
 ```
 
 The first query should return **10**. The canonical SQL defines the six named indexes listed in the second query, which should return their indexed columns when those indexes are present in the selected production database. The supplied phpMyAdmin output showed an empty result for a `DATABASE()`-filtered index query, so verify with the explicit schema filter before claiming the production index result. If the explicit query still returns no rows, investigate the live schema; **do not import the destructive canonical SQL into the existing production database**.
+
 ### Administrator and concurrent user access
 
 - Open the live Railway application and select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. GitHub Pages shows the read-only catalogue overview; authentication and all interactive features open on Railway.

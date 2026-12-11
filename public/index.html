@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=ebddf1f">
-  <script src="app.js?v=ebddf1f" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261211-auth-nav-01">
+  <script src="app.js?v=20261211-auth-nav-01" defer></script>
 </head>
 <body>
   <div class="page-shell">
@@ -30,7 +30,10 @@
       </nav>
       <div class="account-area" id="accountArea">
         <span class="account-name" id="accountName"></span>
-        <button class="button button-dark button-small" id="accountButton">Sign in</button>
+        <div class="account-actions">
+          <button class="button button-dark button-small" id="accountButton" type="button">Sign in</button>
+          <button class="button button-light button-small" id="createAccountButton" type="button">Create new account</button>
+        </div>
       </div>
     </header>
 

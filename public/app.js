@@ -14,6 +14,11 @@ const state = {
 };
 
 const isGitHubPages = location.hostname === "nsu-cse311-team-06.github.io";
+const requestedAuthMode = new URLSearchParams(location.search).get("auth");
+if (requestedAuthMode === "login" || requestedAuthMode === "register") {
+  state.page = "auth";
+  state.authMode = requestedAuthMode;
+}
 
 const resourceConfig = {
   operators: {
@@ -184,8 +189,10 @@ async function loadLookups() {
 function renderAccount() {
   const name = $("#accountName");
   const button = $("#accountButton");
+  const createButton = $("#createAccountButton");
   name.textContent = state.user ? `${state.user.full_name} · ${state.user.role}` : "";
   button.textContent = state.user ? "Sign out" : "Sign in";
+  createButton.hidden = Boolean(state.user);
   document.querySelectorAll(".signed-in-only").forEach((item) => { item.hidden = !state.user; });
   document.querySelectorAll(".admin-only").forEach((item) => { item.hidden = state.user?.role !== "Admin"; });
 }
@@ -995,6 +1002,10 @@ document.addEventListener("input", (event) => {
 
 $("#accountButton").addEventListener("click", async () => {
   if (!state.user) {
+    if (isGitHubPages) {
+      window.location.assign("https://fareline-production.up.railway.app/?auth=login");
+      return;
+    }
     state.authMode = "login";
     setPage("auth");
     return;
@@ -1009,6 +1020,16 @@ $("#accountButton").addEventListener("click", async () => {
   } catch (error) {
     announce(error.message, true);
   }
+});
+
+$("#createAccountButton").addEventListener("click", () => {
+  if (state.user) return;
+  if (isGitHubPages) {
+    window.location.assign("https://fareline-production.up.railway.app/?auth=register");
+    return;
+  }
+  state.authMode = "register";
+  setPage("auth");
 });
 
 async function initialize() {

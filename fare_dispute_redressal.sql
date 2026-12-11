@@ -95,7 +95,7 @@ CREATE TABLE FARE (
     effective_from  DATE NOT NULL,
     effective_to    DATE NULL,                 -- NULL = currently active
     managed_by      INT NOT NULL,              -- Admin who recorded this fare
-    -- from_stop_id <> to_stop_id is also enforced by a CHECK constraint.
+    -- Distinct boarding and destination stops are enforced by the FARE insert/update triggers below.
     CONSTRAINT pk_fare PRIMARY KEY (fare_id),
     CONSTRAINT uq_fare UNIQUE (route_id, from_stop_id, to_stop_id, effective_from),
     CONSTRAINT fk_fare_route FOREIGN KEY (route_id)
@@ -110,8 +110,7 @@ CREATE TABLE FARE (
     CONSTRAINT fk_fare_admin FOREIGN KEY (managed_by)
         REFERENCES `USER` (user_id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT chk_fare_amount CHECK (approved_fare >= 0),
-    CONSTRAINT chk_fare_distinct_stops CHECK (from_stop_id <> to_stop_id)
+    CONSTRAINT chk_fare_amount CHECK (approved_fare >= 0)
 ) ENGINE=InnoDB;
 
 -- 1.8 COMPLAINT: passenger overcharge reports

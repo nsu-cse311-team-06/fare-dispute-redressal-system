@@ -16,6 +16,12 @@ BEGIN
     DECLARE v_nullability_mismatches INT DEFAULT 0;
     DECLARE v_fare_columns INT DEFAULT 0;
     DECLARE v_missing_fares INT DEFAULT 0;
+    DECLARE v_test_fare_id INT DEFAULT 0;
+    DECLARE v_test_route_id INT DEFAULT 0;
+    DECLARE v_test_stop_id INT DEFAULT 0;
+    DECLARE v_test_admin_id INT DEFAULT 0;
+    DECLARE v_distinct_insert_rejected INT DEFAULT 0;
+    DECLARE v_distinct_update_rejected INT DEFAULT 0;
 
     SELECT COUNT(*) INTO v_tables
       FROM information_schema.tables
@@ -119,11 +125,36 @@ BEGIN
     IF v_triggers <> 7 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Expected exactly 7 triggers';
     END IF;
-    IF v_checks <> 3 THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Expected the three CHECK constraints shown in the submitted ERD';
+    IF v_checks <> 2 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Expected the two MySQL-compatible CHECK constraints; distinct FARE stops are trigger-enforced';
     END IF;
     IF v_empty_tables <> 0 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Every approved table must contain sample data';
+    END IF;
+
+    -- MySQL 8.4 rejects a CHECK on the cascading FARE foreign-key columns.
+    -- Confirm that both FARE triggers still enforce the original distinct-stop rule.
+    SELECT fare_id, route_id, from_stop_id, managed_by
+      INTO v_test_fare_id, v_test_route_id, v_test_stop_id, v_test_admin_id
+      FROM FARE ORDER BY fare_id LIMIT 1;
+
+    BEGIN
+      DECLARE CONTINUE HANDLER FOR SQLSTATE '45000'
+        SET v_distinct_insert_rejected = 1;
+      INSERT INTO FARE (route_id, from_stop_id, to_stop_id, approved_fare, effective_from, managed_by)
+      VALUES (v_test_route_id, v_test_stop_id, v_test_stop_id, 1.00, '2099-01-01', v_test_admin_id);
+    END;
+    IF v_distinct_insert_rejected <> 1 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'FARE insert trigger did not reject identical boarding and destination stops';
+    END IF;
+
+    BEGIN
+      DECLARE CONTINUE HANDLER FOR SQLSTATE '45000'
+        SET v_distinct_update_rejected = 1;
+      UPDATE FARE SET to_stop_id = from_stop_id WHERE fare_id = v_test_fare_id;
+    END;
+    IF v_distinct_update_rejected <> 1 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'FARE update trigger did not reject identical boarding and destination stops';
     END IF;
     IF v_bad_identifiers <> 0 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'USER.phone, BUS_OPERATOR.license_no and BUS.bus_number must be populated';
@@ -149,4 +180,4 @@ DELIMITER ;
 CALL assert_fareline_submission();
 DROP PROCEDURE assert_fareline_submission;
 
-SELECT 'PASS: 10 tables, 13 foreign keys, 6 indexes, 7 triggers, 4 views, 3 ERD CHECK constraints, all tables seeded, USER.phone NOT NULL, operator licences and bus numbers NOT NULL UNIQUE, and full active downstream fare coverage.' AS result;
+SELECT 'PASS: 10 tables, 13 foreign keys, 6 indexes, 7 triggers, 4 views, 2 CHECK constraints, trigger-enforced distinct FARE stops, all tables seeded, USER.phone NOT NULL, operator licences and bus numbers NOT NULL UNIQUE, and full active downstream fare coverage.' AS result;

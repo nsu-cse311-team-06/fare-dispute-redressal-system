@@ -7,6 +7,7 @@ BEGIN
     DECLARE v_views INT DEFAULT 0;
     DECLARE v_fks INT DEFAULT 0;
     DECLARE v_indexes INT DEFAULT 0;
+    DECLARE v_index_order_mismatches INT DEFAULT 0;
     DECLARE v_triggers INT DEFAULT 0;
     DECLARE v_checks INT DEFAULT 0;
     DECLARE v_empty_tables INT DEFAULT 0;
@@ -38,6 +39,24 @@ BEGIN
          'idx_complaint_status', 'idx_complaint_passenger', 'idx_complaint_bus',
          'idx_complaint_fare', 'idx_fare_lookup', 'idx_review_complaint'
        );
+
+    SELECT COUNT(*) INTO v_index_order_mismatches
+      FROM (
+        SELECT 'ROUTE_STOP' AS table_name, 'PRIMARY' AS index_name, 'route_id,stop_id' AS expected_columns
+        UNION ALL SELECT 'ROUTE_STOP', 'uq_route_stop_order', 'route_id,stop_order'
+        UNION ALL SELECT 'FARE', 'idx_fare_lookup', 'route_id,from_stop_id,to_stop_id'
+        UNION ALL SELECT 'FARE', 'uq_fare', 'route_id,from_stop_id,to_stop_id,effective_from'
+      ) expected
+      LEFT JOIN (
+        SELECT table_name, index_name,
+               GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ',') AS actual_columns
+          FROM information_schema.statistics
+         WHERE table_schema = DATABASE()
+         GROUP BY table_name, index_name
+      ) actual
+        ON actual.table_name = expected.table_name
+       AND actual.index_name = expected.index_name
+     WHERE COALESCE(actual.actual_columns, '') <> expected.expected_columns;
     SELECT COUNT(*) INTO v_triggers
       FROM information_schema.triggers WHERE trigger_schema = DATABASE();
     SELECT COUNT(*) INTO v_checks
@@ -122,6 +141,9 @@ BEGIN
     IF v_indexes <> 6 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Expected all 6 named project indexes';
     END IF;
+    IF v_index_order_mismatches <> 0 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Composite index column order does not match the canonical schema';
+    END IF;
     IF v_triggers <> 7 THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Expected exactly 7 triggers';
     END IF;
@@ -180,4 +202,4 @@ DELIMITER ;
 CALL assert_fareline_submission();
 DROP PROCEDURE assert_fareline_submission;
 
-SELECT 'PASS: 10 tables, 13 foreign keys, 6 indexes, 7 triggers, 4 views, 2 CHECK constraints, trigger-enforced distinct FARE stops, all tables seeded, USER.phone NOT NULL, operator licences and bus numbers NOT NULL UNIQUE, and full active downstream fare coverage.' AS result;
+SELECT 'PASS: 10 tables, 13 foreign keys, 6 named indexes with canonical column order, 7 triggers, 4 views, 2 CHECK constraints, trigger-enforced distinct FARE stops, all tables seeded, USER.phone NOT NULL, operator licences and bus numbers NOT NULL UNIQUE, and full active downstream fare coverage.' AS result;

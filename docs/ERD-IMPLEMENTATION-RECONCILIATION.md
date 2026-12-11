@@ -91,6 +91,19 @@ A read-only PDO audit was run from the live Fareline Railway service against its
 
 The live `USER` role split is 1 Admin and 23 Passengers. Complaint statuses: 4 Pending, 3 Under Review, 1 Resolved, and 1 Rejected. All 24 user phone values are non-NULL and non-blank; there are zero case-insensitive duplicate email groups. The six named project indexes, seven triggers, four views, thirteen foreign keys, and four CHECK constraints are present. `FARE` has exactly eight canonical columns (`fare_id`, `route_id`, `from_stop_id`, `to_stop_id`, `approved_fare`, `effective_from`, `effective_to`, `managed_by`); the three prohibited legacy columns are absent. All 27,147 active downstream pairs are covered, zero pairs are missing, no fare is assigned to a non-Admin manager, and no route-stop order is non-positive. These are the counts at the audit time and may change as users create records.
 
+### Live composite-index differences (12 December 2026)
+
+A read-only Railway MySQL audit found that three live composite indexes do not use the same column order as the canonical SQL file:
+
+| Index | Canonical SQL order | Live order |
+|---|---|---|
+| `ROUTE_STOP.PRIMARY` | `(route_id, stop_id)` | `(stop_id, route_id)` |
+| `ROUTE_STOP.uq_route_stop_order` | `(route_id, stop_order)` | `(stop_order, route_id)` |
+| `FARE.idx_fare_lookup` | `(route_id, from_stop_id, to_stop_id)` | `(to_stop_id, from_stop_id, route_id)` |
+| `FARE.uq_fare` | `(route_id, from_stop_id, to_stop_id, effective_from)` | `(route_id, from_stop_id, to_stop_id, effective_from)` |
+
+The audit also identifies `ROUTE_STOP.fk_rs_stop` and `FARE.fk_fare_to` as redundant prefix indexes under the live definitions. The app's public catalogue endpoints continue to return HTTP 200, but index order affects query access paths and should be reconciled with the canonical SQL after a verified database backup is available. No production indexes were altered during this review. The disposable clean-import assertion checks these four composite indexes against the canonical column order.
+
 ## Application and verification sources
 
 - Schema and fresh-import population: `fare_dispute_redressal.sql`.

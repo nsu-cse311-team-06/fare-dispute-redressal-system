@@ -37,13 +37,13 @@ These are exact COUNT(*) results from the production database, not MySQL dashboa
 | STOP | 358 |
 | ROUTE_STOP | 2,672 |
 | FARE | 27,247 |
-| COMPLAINT | 0 |
+| COMPLAINT | 8 |
 | COMPLAINT_PHOTO | 0 |
-| COMPLAINT_REVIEW | 0 |
+| COMPLAINT_REVIEW | 4 |
 
 The 21 users are one administrator and twenty passenger accounts. All phone values are populated; duplicate email count is zero. All fare rows are managed by the current Admin. Active fare coverage is 27,147 of 27,147 expected downstream route-stop pairs.
 
-The complaint-related tables are intentionally empty in the live seed so that a viva demonstration starts from a clean complaint dataset. They can be populated using the passenger complaint workflow or the rolled-back transactional CRUD test.
+The live complaint workflow contains eight synthetic demonstration cases across Pending, Under Review, Resolved, and Rejected statuses. Every complaint description and administrator review remark is explicitly prefixed with `DEMO ONLY`; these records are not verified passenger reports. There are no attached evidence photos.
 
 ## Source of truth
 

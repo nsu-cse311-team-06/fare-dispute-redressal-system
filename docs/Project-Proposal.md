@@ -205,7 +205,7 @@ The placeholders are bound by PDO; they are not concatenated into the SQL string
 
 The live demonstration database is seeded with one administrator and twenty passenger accounts. Passenger email values ending in @gmail.com are demonstration login identifiers; they are not claims that the corresponding inboxes exist or are controlled by the project. Demonstration phone values are sample values, not verified contact details.
 
-The live complaint, photo, and review tables are intentionally empty after the data reset. The CRUD test creates temporary rows inside a transaction and rolls them back. This lets the team demonstrate the workflow without retaining fabricated complaints in the live database.
+The live complaint workflow is seeded with eight synthetic demonstration cases linked to existing passenger, bus, and active fare records. Their statuses cover Pending, Under Review, Resolved, and Rejected; four administrator review-history rows demonstrate the status trigger. Every complaint description and review remark is marked `DEMO ONLY`, and these records must not be represented as verified passenger allegations. No photo evidence is seeded. The separate all-table CRUD test still creates temporary rows inside a transaction and rolls them back.
 
 Route, stop, bus, and fare records are database records. A route listing should not be interpreted as proof that a bus service is currently operating.
 

@@ -18,33 +18,48 @@ $checks = @(
     @{ Name = "Backend rejects mismatched confirmation"; Pattern = 'hash_equals\(\$password,\s*\$confirmPassword\)'; Text = $api },
     @{ Name = "Password eye has a visible Show/Hide label"; Pattern = 'class="password-toggle-label">Show</span>'; Text = $app },
     @{ Name = "Password eye controls have visible styling"; Pattern = 'min-width: 78px;[\s\S]{0,180}background: #f7faf8'; Text = $css },
-    @{ Name = "Create-new-account action exists"; Pattern = 'Create new account'; Text = $app }
+    @{ Name = "Both Sign in and Create new account controls are in the main header"; Pattern = 'id="accountButton"[\s\S]{0,250}id="createAccountButton"'; Text = $index },
+    @{ Name = "Create account header button has a click handler"; Pattern = 'createAccountButton"\)\.addEventListener\("click"'; Text = $app },
+    @{ Name = "Pages account actions route to the live registration and login screens"; Pattern = 'fareline-production\.up\.railway\.app/\?auth=(?:register|login)'; Text = $app },
+    @{ Name = "Direct auth query parameter selects the requested form"; Pattern = 'requestedAuthMode === "login" \|\| requestedAuthMode === "register"'; Text = $app },
+    @{ Name = "Frontend reads actual route records from API responses"; Pattern = 'state\.routes = results\[0\]\.items'; Text = $app },
+    @{ Name = "Frontend reads actual fare records from API responses"; Pattern = 'state\.fares = results\[2\]\.items'; Text = $app },
+    @{ Name = "Bus manager loads the operator lookup before rendering its form"; Pattern = 'if \(state\.manageResource === "buses"\) \{[\s\S]{0,160}request\("manage/operators"\)[\s\S]{0,100}state\.operators = lookup\.items'; Text = $app },
+    @{ Name = "Homepage no longer hardcodes a fare formula"; Pattern = 'Tk 2\.70/km|Tk 10 minimum'; Text = $app; Negative = $true }
 )
 
 $failed = 0
 foreach ($check in $checks) {
-    if ($check.Text -match $check.Pattern) {
+    $matched = $check.Text -match $check.Pattern
+    if ($check.Negative) { $matched = -not $matched }
+    if ($matched) {
         Write-Host ("PASS  " + $check.Name) -ForegroundColor Green
     } else {
         Write-Host ("FAIL  " + $check.Name) -ForegroundColor Red
         $failed++
     }
 }
-$mainCacheBusted = $index.Contains('href="styles.css?v=ebddf1f"') -and $index.Contains('src="app.js?v=ebddf1f"')
+
+$mainCacheBusted = ($index -match 'href="styles\.css\?v=[^"]+"') -and ($index -match 'src="app\.js\?v=[^"]+"')
 if ($mainCacheBusted) {
-    Write-Host "PASS  Main app cache-busts JS and CSS assets" -ForegroundColor Green
+    Write-Host "PASS  Main app uses versioned JS and CSS asset URLs" -ForegroundColor Green
 } else {
-    Write-Host "FAIL  Main app cache-busts JS and CSS assets" -ForegroundColor Red
+    Write-Host "FAIL  Main app uses versioned JS and CSS asset URLs" -ForegroundColor Red
     $failed++
 }
-$pagesAssetsVersioned = $builder.Contains("styles.css?v=ebddf1f") -and $builder.Contains("app.js?v=ebddf1f") -and $builder.Contains("v={version}")
+
+$pagesAssetsVersioned = ($builder -match 're\.subn\([\s\S]{0,180}href="styles\\.css\\\?v=') -and
+    ($builder -match 're\.subn\([\s\S]{0,180}src="app\\.js\\\?v=') -and
+    ($builder -match 'f''href="styles\.css\?v=\{version\}"''') -and
+    ($builder -match 'f''src="app\.js\?v=\{version\}"''')
 if ($pagesAssetsVersioned) {
-    Write-Host "PASS  Pages builder replaces fixed asset version with commit SHA" -ForegroundColor Green
+    Write-Host "PASS  Pages builder rewrites both asset URLs with the deployment version" -ForegroundColor Green
 } else {
-    Write-Host "FAIL  Pages builder replaces fixed asset version with commit SHA" -ForegroundColor Red
+    Write-Host "FAIL  Pages builder rewrites both asset URLs with the deployment version" -ForegroundColor Red
     $failed++
 }
+
 if ($failed -gt 0) {
-    throw "$failed authentication UI check(s) failed."
+    throw "$failed authentication/UI regression check(s) failed."
 }
 Write-Host "AUTH_UI_TESTS=PASS" -ForegroundColor Green

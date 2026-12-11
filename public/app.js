@@ -5,6 +5,7 @@ const state = {
   authMode: "login",
   adminTab: "overview",
   manageResource: "operators",
+  operators: [],
   routes: [],
   buses: [],
   fares: [],
@@ -582,6 +583,10 @@ async function renderAdmin() {
 
 async function managePage() {
   const config = resourceConfig[state.manageResource];
+  if (state.manageResource === "buses") {
+    const lookup = await request("manage/operators");
+    state.operators = lookup.items;
+  }
   const result = await request(`manage/${state.manageResource}`);
   const rows = result.items;
   return `

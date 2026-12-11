@@ -18,6 +18,13 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate frontend syntax and UI contracts
+        shell: pwsh
+        run: |
+          node --check public/app.js
+          ./scripts/test-auth-ui.ps1
+          python -m py_compile scripts/build-pages-preview.py scripts/check-text-encoding.py
+
       - name: Validate startup and runtime test scripts
         run: |
           sh -n docker/entrypoint.sh

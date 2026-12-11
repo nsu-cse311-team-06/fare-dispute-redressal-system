@@ -199,8 +199,26 @@ async function loadLookups() {
   state.fares = results[2].items;
   state.stops = results[3].items;
   state.routeStops = results[4].items;
-  // Admin route-readiness metadata is loaded only for forms that need route lookups.
-  // Keeping it out of routine refreshes avoids re-evaluating every stop pair after unrelated CRUD.
+}
+
+async function refreshLookupsAfterManage(resource) {
+  // Refresh only the dependent lookup data. The fares endpoint is intentionally
+  // omitted for unrelated edits because it contains more than 27,000 records.
+  if (resource === "operators" || resource === "buses") {
+    state.buses = (await request("buses")).items;
+  } else if (resource === "routes") {
+    state.routes = (await request("routes")).items;
+  } else if (resource === "stops") {
+    const [stops, routeStops] = await Promise.all([request("stops"), request("route-stops")]);
+    state.stops = stops.items;
+    state.routeStops = routeStops.items;
+  } else if (resource === "fares") {
+    state.fares = (await request("fares")).items;
+  } else if (resource === "route-stops") {
+    const [routes, routeStops] = await Promise.all([request("routes"), request("route-stops")]);
+    state.routes = routes.items;
+    state.routeStops = routeStops.items;
+  }
 }
 
 function renderAccount() {
@@ -898,7 +916,6 @@ document.addEventListener("click", async (event) => {
       await render();
     } else if (action === "manage-tab") {
       state.manageResource = button.dataset.resource;
-      await loadLookups();
       await render();
     } else if (action === "retry") {
       await loadLookups();
@@ -1069,8 +1086,9 @@ document.addEventListener("submit", async (event) => {
         ? `manage/${state.manageResource}/${routeStopsId || id}`
         : `manage/${state.manageResource}`;
       await request(url, { method: id ? "PUT" : "POST", body: values });
-      announce(`${resourceConfig[state.manageResource].singular} ${id ? "updated" : "created"}.`);
-      await loadLookups();
+      const changedResource = state.manageResource;
+      announce(`${resourceConfig[changedResource].singular} ${id ? "updated" : "created"}.`);
+      await refreshLookupsAfterManage(changedResource);
       await render();
     }
   } catch (error) {

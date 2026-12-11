@@ -27,7 +27,7 @@ $checks = @(
     @{ Name = "Frontend reads actual fare records from API responses"; Pattern = 'state\.fares = results\[2\]\.items'; Text = $app },
     @{ Name = "Bus manager loads the operator lookup before rendering its form"; Pattern = 'if \(state\.manageResource === "buses"\) \{[\s\S]{0,160}request\("manage/operators"\)[\s\S]{0,100}state\.operators = lookup\.items'; Text = $app },
     @{ Name = "Expensive admin route-readiness metadata is fetched only on route-dependent forms"; Pattern = 'async function managePage\(\)[\s\S]{0,240}state\.manageResource\)\) \{[\s\S]{0,120}request\("manage/routes"\)'; Text = $app },
-    @{ Name = "Routine lookup refresh does not recalculate the full admin route-readiness report"; Pattern = 'async function loadLookups\(\)[\s\S]{0,700}state\.routeStops = results\[4\]\.items;[\s\S]{0,250}Admin route-readiness metadata'; Text = $app },
+    @{ Name = "Routine lookup refresh loads only passenger lookups"; Pattern = 'async function loadLookups\(\)[\s\S]{0,500}state\.routeStops = results\[4\]\.items;\s*\}'; Text = $app },
 
     @{ Name = "Homepage no longer hardcodes a fare formula"; Pattern = 'Tk 2\.70/km|Tk 10 minimum'; Text = $app; Negative = $true },
     @{ Name = "All form controls receive consistent Required and Optional markers"; Pattern = 'function decorateFormFields\(root\)[\s\S]{0,700}required-indicator[\s\S]{0,350}optional-indicator'; Text = $app },
@@ -77,6 +77,25 @@ foreach ($check in $checks) {
         Write-Host ("FAIL  " + $check.Name) -ForegroundColor Red
         $failed++
     }
+}
+
+$manageTabHandler = [regex]::Match($app, 'else if \(action === "manage-tab"\) \{([\s\S]*?)\n    \} else if').Groups[1].Value
+$manageSubmitHandler = [regex]::Match($app, 'else if \(form\.id === "manageForm"\) \{([\s\S]*?)\n    \}\s*\n  \} catch').Groups[1].Value
+$resourceRefreshIsScoped = ($manageTabHandler -notmatch 'loadLookups\(') -and
+    ($manageSubmitHandler -match 'refreshLookupsAfterManage\(changedResource\)')
+if ($resourceRefreshIsScoped) {
+    Write-Host "PASS  Admin tab navigation and saves use targeted lookup refreshes" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  Admin tab navigation and saves use targeted lookup refreshes" -ForegroundColor Red
+    $failed++
+}
+
+$fareCatalogueRefreshIsSelective = $app -match 'async function refreshLookupsAfterManage\(resource\)[\s\S]{0,700}resource === "fares"[\s\S]{0,120}request\("fares"\)'
+if ($fareCatalogueRefreshIsSelective) {
+    Write-Host "PASS  Large fare catalogue refresh occurs only after fare changes" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  Large fare catalogue refresh occurs only after fare changes" -ForegroundColor Red
+    $failed++
 }
 
 $faviconValid = ($index -match 'rel="icon" type="image/svg\+xml" href="favicon\.svg') -and

@@ -30,7 +30,7 @@ jobs:
           python-version: "3.x"
       - name: Validate repository text encoding
         run: python scripts/check-text-encoding.py
-      - name: Build static preview with production links
+      - name: Build static UI preview only
         run: python scripts/build-pages-preview.py
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5

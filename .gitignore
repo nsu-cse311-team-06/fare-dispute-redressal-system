@@ -6,3 +6,8 @@
 /scripts/route-map-page-cache/
 __pycache__/
 _site/
+
+# Private/local-only materials; never commit these files.
+private/
+docs/*.docx
+docs/*DEMO*GUIDE*

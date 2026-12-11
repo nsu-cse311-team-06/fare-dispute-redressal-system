@@ -26,7 +26,7 @@ The project now includes **Fareline**, a responsive PHP/MySQL application built 
 - Passengers can create an account, look up current fares, file and edit their complaints, attach ticket photos, and track a case using its tracking number and filing email.
 - Administrators can review complaints, preserve decision history, and create, view, update, and delete routes, route-stop sequences, stops, operators, buses, and fares.
 - Complaint forms, tracking numbers, status updates, analytics, and fare rules use the MySQL database and existing database triggers/views. They are database-backed records.
-- GitHub Pages hosts a static visual preview only; it cannot run PHP or connect directly to MySQL. The full CRUD application is deployed separately on Railway using PHP/Apache and MySQL 8. Use the **Open live Fareline**, **Sign in**, or **Create new account** links on Pages to open the database-backed app. The Pages build also publishes the updated Team 06 viva guide and approved ERD.
+- GitHub Pages hosts a static visual preview only; it cannot run PHP or connect directly to MySQL. The full CRUD application is deployed separately on Railway using PHP/Apache and MySQL 8. Use the live Railway application for all database-backed actions; GitHub Pages is a static UI preview only.
 
 ### Verified live CRUD and production browser regression (11 December 2026)
 
@@ -34,11 +34,11 @@ The production Fareline Admin API completed a controlled BUS_OPERATOR CRUD run u
 
 This confirms live PHP/PDO/MySQL CRUD integration for the operator resource through the same API endpoints called by public/app.js. This focused API run is separate from the browser regression below. The rollback-based scripts/test-crud-all-tables.sql remains a separate ten-table test and was not run against production.
 
-The final live browser suite returned PASS - 54/54 checks after the successful Railway deployment. It verified production page load and navigation; sign-in and registration UI (required phone, confirmation-password validation, password guidance, and show/hide controls on both forms); Admin Desk overview, review history and all six master-data CRUD resources (operators, routes, stops, buses, route stops and fares); passenger login, complaint create/edit, tracking, evidence upload/read/delete; administrator review submission and status synchronization; and the GitHub Pages preview with both account buttons routing to the correct Railway pages. The suite reported zero JavaScript errors and zero API 5xx responses. All temporary test routes, stops, operators, fare records, complaint and evidence records were removed. This is automated regression evidence, not a substitute for explaining the schema and SQL during the viva.
+The final live browser suite returned PASS - 54/54 checks after the successful Railway deployment. It verified production page load and navigation; sign-in and registration UI (required phone, confirmation-password validation, password guidance, and show/hide controls on both forms); Admin Desk overview, review history and all six master-data CRUD resources (operators, routes, stops, buses, route stops and fares); passenger login, complaint create/edit, tracking, evidence upload/read/delete; administrator review submission and status synchronization; and the GitHub Pages preview with both account buttons routing to the correct Railway pages. The suite reported zero JavaScript errors and zero API 5xx responses. All temporary test routes, stops, operators, fare records, complaint and evidence records were removed. This is automated regression evidence; the database design and SQL remain documented in the approved ERD and canonical SQL file.
 
 ### Administrator and concurrent user access
 
-- On the live Railway app, select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. On Pages, use **Open live Fareline** or the **Sign in / Create new account** controls to reach Railway because static Pages cannot authenticate users.
+- Open the live Railway application and select **Sign in**. Passengers and administrators use the same login form; after an Admin account signs in, **Admin desk** appears in the navigation. GitHub Pages is a static visual preview and does not authenticate users.
 - Passenger registration requires a phone number, a matching confirmation password, and a password of 8 to 64 characters containing uppercase, lowercase, numeric and special characters. The accepted rules are shown beside the form. Eye/show-hide controls are available on both sign-in and sign-up password fields. Public passenger registration cannot create administrator accounts.
 - There is no shared/default administrator password. To create or reset an administrator on Railway, connect to the Fareline service with `railway ssh --project <project-id> --environment production --service <service-id>`, then run `php scripts/create-admin.php` from `/var/www/html`. The script prompts for the account name, email, required phone number, and password; do not put the password in Git or a command. Passenger sign-up also requires a phone number, enforced by both the form and API, and the user phone column is NOT NULL.
 - Separate users have independent login sessions and can use the app concurrently. The live Railway production database was verified on 11 December 2026 using exact SQL COUNT(*) queries: 21 accounts (1 Admin and 20 Passengers), 50 operators, 50 buses, 150 routes, 358 stops, 2,672 route-stop links, and 27,247 fares. The complaint workflow is populated with eight clearly labelled synthetic demonstration cases (four Pending, two Under Review, one Resolved, and one Rejected), zero evidence photos, and four review-history rows. Every seeded complaint description and review remark says DEMO ONLY; these are not verified passenger reports. This live seed is distinct from the complete sample dataset produced by a fresh import of the canonical SQL file. Passenger emails ending in @gmail.com are demonstration login identifiers, not verified inboxes; sample phone numbers are not verified contact details.
@@ -84,7 +84,7 @@ Browser → Railway Fareline (PHP 8.3 + Apache) → Railway MySQL 8
 
 **Local development:** Follow the XAMPP steps above. The Dockerfile and Railway startup script are for the hosted deployment.
 
-**Static UI preview:** [Fareline on GitHub Pages](https://nsu-cse311-team-06.github.io/fare-dispute-redressal-system/). The Pages preview also publishes the [updated Team 06 Viva Guide (DOCX)](https://nsu-cse311-team-06.github.io/fare-dispute-redressal-system/docs/Fareline_CSE311L_Team06_Viva_Guide_Updated.docx) and [approved ERD PDF](https://nsu-cse311-team-06.github.io/fare-dispute-redressal-system/docs/CSE311L_Team06_ERD_Schema_Design.pdf).
+**Static UI preview:** [Fareline on GitHub Pages](https://nsu-cse311-team-06.github.io/fare-dispute-redressal-system/).
 
 ---
 
@@ -107,11 +107,9 @@ The submitted ERD PDF remains unchanged. The import uses the same ten-table rela
 
 ## 📄 Project Documentation
 
-Open the proposal and both the originally submitted ERD and the implementation-level schema reconciliation:
+Open the project proposal, submitted ERD, and implementation-level schema reconciliation:
 
 - **[Project Proposal](docs/Project-Proposal.md)**
-- **[Viva Demonstration Guide (Markdown)](docs/VIVA-DEMO-GUIDE.md)**
-- **[Full Team Viva Guide (Word)](docs/Fareline_CSE311L_Team06_Viva_Guide_Updated.docx)**
 - **[Submitted ERD & Schema Design (PDF)](docs/CSE311L_Team06_ERD_Schema_Design.pdf)**
 - **[ERD and implementation-schema reconciliation](docs/ERD-IMPLEMENTATION-RECONCILIATION.md)**
 - 🩺 **[Railway runtime and storage validation](docs/RAILWAY-RUNTIME-VALIDATION.md)**

@@ -142,9 +142,23 @@ function announce(message, isError = false) {
   const toast = $("#toast");
   toast.textContent = message;
   toast.classList.toggle("error", isError);
-  toast.hidden = false;
   window.clearTimeout(announce.timer);
-  announce.timer = window.setTimeout(() => { toast.hidden = true; }, 4200);
+  window.clearTimeout(announce.exitTimer);
+
+  const alreadyVisible = !toast.hidden && toast.classList.contains("toast-visible");
+  toast.hidden = false;
+  if (!alreadyVisible) {
+    toast.classList.remove("toast-visible");
+    void toast.offsetWidth;
+    toast.classList.add("toast-visible");
+  }
+
+  announce.timer = window.setTimeout(() => {
+    toast.classList.remove("toast-visible");
+    announce.exitTimer = window.setTimeout(() => {
+      if (!toast.classList.contains("toast-visible")) toast.hidden = true;
+    }, 210);
+  }, 4200);
 }
 
 async function request(path, options = {}) {
@@ -1027,7 +1041,7 @@ document.addEventListener("click", async (event) => {
       $("#manageFormTitle").textContent = `Edit ${config.singular}`;
       $("#manageSubmit").textContent = `Save ${config.singular}`;
       $('[data-action="reset-manage"]', app).hidden = false;
-      form.scrollIntoView({ behavior: "smooth", block: "center" });
+      form.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
     } else if (action === "reset-manage") {
       $("#manageForm").reset();
       $("#manageForm").elements.record_id.value = "";

@@ -144,6 +144,53 @@ if ($pagesOverviewAssets) {
     $failed++
 }
 
+$motionTokens = ($css -match '--ease-out: cubic-bezier\(0\.23, 1, 0\.32, 1\)') -and
+    ($css -match '--motion-fast: 120ms') -and ($css -match '--motion-ui: 180ms')
+if ($motionTokens) {
+    Write-Host "PASS  App motion uses the shared short-duration easing tokens" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  App motion uses the shared short-duration easing tokens" -ForegroundColor Red
+    $failed++
+}
+
+$toastFeedback = ($css -match '\.toast\.toast-visible\s*\{[\s\S]{0,160}opacity: 1[\s\S]{0,100}translateY\(0\)') -and
+    ($app -match 'announce\.exitTimer[\s\S]{0,150}toast\.hidden = true')
+if ($toastFeedback) {
+    Write-Host "PASS  Toast feedback has an interruptible entrance and timed exit" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  Toast feedback has an interruptible entrance and timed exit" -ForegroundColor Red
+    $failed++
+}
+
+$dialogMotion = ($css -match 'dialog\[open\][\s\S]{0,250}opacity: 1[\s\S]{0,150}translateY\(0\)') -and
+    ($css -match '@starting-style\s*\{\s*dialog\[open\]') -and
+    ($css -match 'dialog::backdrop[\s\S]{0,160}transition: background-color')
+if ($dialogMotion) {
+    Write-Host "PASS  Dialogs use a short spatial entrance and a matched backdrop transition" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  Dialogs use a short spatial entrance and a matched backdrop transition" -ForegroundColor Red
+    $failed++
+}
+
+$hoverMotionGated = ($css -match '@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.button:not\(\.button-quiet\):hover') -and
+    ($css -match '@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.feature-card:hover')
+if ($hoverMotionGated) {
+    Write-Host "PASS  Lift interactions are gated to fine hover pointers" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  Lift interactions are gated to fine hover pointers" -ForegroundColor Red
+    $failed++
+}
+
+$reducedMotionComplete = ($css -match '@media \(prefers-reduced-motion: reduce\)') -and
+    ($css -match '\.toast, \.toast\.toast-visible\s*\{\s*transform: none;') -and
+    ($css -match 'dialog, dialog\[open\]\s*\{\s*transform: none;')
+if ($reducedMotionComplete) {
+    Write-Host "PASS  Reduced motion removes spatial travel from toast and dialog feedback" -ForegroundColor Green
+} else {
+    Write-Host "FAIL  Reduced motion removes spatial travel from toast and dialog feedback" -ForegroundColor Red
+    $failed++
+}
+
 if ($failed -gt 0) {
     throw "$failed authentication/UI regression check(s) failed."
 }
